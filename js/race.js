@@ -6,6 +6,7 @@ import { engineRearWorld } from './podModel.js';
 import { clamp, damp, shuffle, formatTime } from './util.js';
 import { InputBuffer } from './feel/buffer.js';
 import { haptics } from './feel/haptics.js';
+import { shakeScale } from './camera.js';
 import { surfaceAt, roadSurface } from './feel/surface.js';
 
 const _v = new THREE.Vector3();
@@ -135,7 +136,7 @@ export class Race {
   // Bref ralenti sur les gros chocs : jamais en casque, jamais deux fois de suite, jamais si les secousses
   // sont coupées dans les réglages.
   hitStop(force) {
-    if (this.inVR || this.stopCd > 0 || force < 0.45 || this.settings.shake === 0) return;
+    if (this.inVR || this.stopCd > 0 || force < 0.45 || shakeScale(this.settings) === 0) return;
     this.stopT = STOP_MAX * clamp(force, 0, 1);
     this.stopCd = 1.4;
   }

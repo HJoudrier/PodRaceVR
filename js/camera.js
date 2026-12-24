@@ -16,6 +16,7 @@ export function shakeScale(settings) {
 }
 
 function initState(cam, p) {
+  cam.hint = p.hint; // sinon la projection sur la piste chercherait autour de l'ancienne position
   cam.s = {
     t: 0, yaw: spring(p.yaw), dist: spring(15.5), y: spring(p.pos.y + 4.4), roll: spring(), fov: spring(cam.fov),
     ahead: spring(), kick: spring(), headX: spring(), headZ: spring(), headY: spring(),

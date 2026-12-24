@@ -37,7 +37,10 @@ export class AudioSys {
   // Doit être appelé pendant un geste de l'utilisateur. external : contexte hors ligne (tests).
   init(external = null) {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended' && this.ctx.resume && !external) this.ctx.resume();
+      // « interrupted » : état propre à iOS (appel téléphonique, verrouillage)
+      if (this.ctx.state !== 'running' && !external) this.ctx.resume().catch(() => {});
+      this.napping = false;
+      this.rest();
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -82,6 +85,12 @@ export class AudioSys {
   }
 
   wake() { if (this.napping) { this.napping = false; this.ctx.resume(); } }
+
+  // Au hangar, plus rien ne joue : le contexte audio est mis en veille après quelques secondes (batterie).
+  rest() {
+    clearTimeout(this.restT);
+    if (!this.running) this.restT = setTimeout(() => { if (!this.running && this.ctx.state === 'running') this.ctx.suspend(); }, 4000);
+  }
 
   // Lit d'ambiance : deux haut-parleurs virtuels à direction fixe dans le monde (ouest et est). Tourner la tête
   // ou prendre un virage fait donc tourner l'ambiance autour de l'auditeur.
@@ -138,6 +147,7 @@ export class AudioSys {
   // ------------------------------------------------------------------ course
   startRace(aiCount) {
     if (!this.ctx) return;
+    clearTimeout(this.restT);
     const t = this.ctx.currentTime;
     // réserve de voix : au plus 5 adversaires audibles, dont les premiers en HRTF selon l'appareil
     const max = this.lite ? 2 : T.touch ? 3 : 5, hrtf = this.lite ? 0 : T.touch ? 1 : 3;
@@ -158,6 +168,7 @@ export class AudioSys {
     this.running = false;
     this.silence();
     this.music.stop(this.ctx.currentTime);
+    this.rest();
     for (const v of this.rivals) v.racer = v.next = null;
   }
 
