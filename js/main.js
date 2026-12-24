@@ -14,8 +14,13 @@ import { Race } from './race.js';
 import { Menu } from './ui.js';
 import { loadSettings, saveSettings, PODS } from './config.js';
 import { buildPod, animatePod, EYE } from './podModel.js';
-import { formatTime, clamp, damp, wrapAngle } from './util.js';
+import { formatTime, clamp } from './util.js';
 import { MotionBlur } from './postfx.js';
+import { updateRaceCamera } from './camera.js';
+import { T, setTier } from './gfx/tier.js';
+import { G } from './gfx/shared.js';
+import { dynLights } from './gfx/lights.js';
+import { bake } from './gfx/bake.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -86,7 +91,7 @@ async function init() {
   audio = new AudioSys();
   audio.setVolume(settings.volume);
   if (!TRACKS.find((t) => t.id === settings.trackId)) settings.trackId = 'oumzara';
-  buildWorld(settings.trackId);
+  await buildWorld(settings.trackId);
   input = new Input();
   input.vrControl = settings.vrControl;
   touch = new TouchControls($('touch'));
@@ -126,11 +131,13 @@ async function init() {
 
 // ------------------------------------------------------------------ circuits
 // Construit (ou reconstruit) le circuit, son décor et ses pillards.
-function buildWorld(id) {
+async function buildWorld(id) {
+  await bake.load(id); // éclairage précalculé du circuit (absent : éclairage neutre)
   if (track) { scene.remove(track.group); disposeTree(track.group); }
   if (env) env.dispose();
   if (raiders) raiders.dispose();
   if (hazards) hazards.dispose();
+  setTier(effectiveQuality(), { xr: xrSupported, touch: isTouchDevice() });
   const def = getTrackDef(id);
   track = new Track(def);
   scene.add(track.build());
@@ -149,7 +156,7 @@ async function selectTrack(id, force = false) {
   $('loading').classList.remove('hidden');
   await new Promise((r) => setTimeout(r, 60));
   try {
-    buildWorld(id);
+    await buildWorld(id);
     settings.trackId = id;
     saveSettings(settings);
     setShowroomPod(settings.podId);
@@ -428,80 +435,6 @@ function setupButtons() {
   $('btn-menu').onclick = () => goMenu();
 }
 
-// ------------------------------------------------------------------ caméra
-function updateCamera(dt) {
-  if (!race) return;
-  const p = race.player;
-  const spd = Math.abs(p.speed);
-  const sf = clamp(spd / 230, 0, 1.2);
-  const cockpit = isXR() || camMode === 'cockpit';
-  const shake = race.shake || 0;
-  if (!isXR()) {
-    if (cockpit) {
-      camera.position.set((Math.random() - 0.5) * shake * 0.08, (Math.random() - 0.5) * shake * 0.08 + Math.sin(race.time * 37) * sf * 0.006, 0);
-      camera.rotation.set((Math.random() - 0.5) * shake * 0.02, 0, -p.bank * 0.08);
-      cam.fov = damp(cam.fov, 80 + sf * 16 + (p.boost ? 8 : 0), 3, dt);
-    } else {
-      cam.yaw += wrapAngle(p.yaw - cam.yaw) * (1 - Math.exp(-5.5 * dt));
-      const dist = 15.5 + sf * 3;
-      const bx = Math.sin(cam.yaw), bz = Math.cos(cam.yaw);
-      const targetY = p.pos.y + 4.4 - sf * 0.6;
-      cam.y = cam.y ? damp(cam.y, targetY, 8, dt) : targetY;
-      camera.position.set(p.pos.x + bx * dist, cam.y, p.pos.z + bz * dist);
-      // la caméra reste dans le canyon (pas de vue à travers la roche)
-      const q = track.query(camera.position.x, camera.position.z, cam.hint ?? p.hint, cam.q || (cam.q = {}));
-      cam.hint = q.index;
-      if (q.wallH > 5) {
-        const lim = q.width / 2 - 1.2;
-        if (Math.abs(q.lateral) > lim) {
-          const over = (Math.abs(q.lateral) - lim) * Math.sign(q.lateral);
-          camera.position.x -= q.rx * over;
-          camera.position.z -= q.rz * over;
-        }
-      }
-      if (camera.position.y < q.y + 1.5 && !q.gap) camera.position.y = q.y + 1.5;
-      // dans un tunnel, la caméra reste sous la voûte et entre les parois
-      if (q.tunnel) {
-        const lim = q.width / 2 - 1;
-        if (Math.abs(q.lateral) > lim) {
-          const over = (Math.abs(q.lateral) - lim) * Math.sign(q.lateral);
-          camera.position.x -= q.rx * over;
-          camera.position.z -= q.rz * over;
-        }
-        if (camera.position.y > q.y + 9) camera.position.y = q.y + 9;
-      }
-      camera.position.x += (Math.random() - 0.5) * shake * 0.5;
-      camera.position.y += (Math.random() - 0.5) * shake * 0.5 + Math.sin(race.time * 41) * sf * 0.03;
-      tmpV.set(p.pos.x - bx * 12, p.pos.y + 1.2, p.pos.z - bz * 12);
-      camera.lookAt(tmpV);
-      camera.rotateZ(-p.bank * 0.15);
-      cam.fov = damp(cam.fov, 70 + sf * 20 + (p.boost ? 9 : 0), 3, dt);
-    }
-    camera.fov = cam.fov;
-    camera.updateProjectionMatrix();
-  }
-
-  // vignette
-  const u = vignette.material.uniforms;
-  const dmg = race.flashDamage || 0;
-  if (isXR()) {
-    const turn = settings.vignette ? clamp(Math.abs(p.bank) * 1.4 + (p.scraping > 0.5 ? 0.3 : 0), 0, 1) * clamp(spd / 80, 0, 1) : 0;
-    const s = Math.max(turn * 0.95, dmg * 0.8);
-    const inner = Math.tan(THREE.MathUtils.degToRad(58 - 28 * turn));
-    u.uInner.value = inner;
-    u.uOuter.value = inner + 0.55;
-    u.uStrength.value = s;
-    u.uColor.value.setRGB(dmg > turn ? 0.6 : 0, 0, 0);
-  } else {
-    const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const corner = Math.hypot(tv * camera.aspect, tv);
-    u.uInner.value = corner * 0.55;
-    u.uOuter.value = corner * 1.02;
-    u.uStrength.value = clamp(sf * 0.35 + (p.boost ? 0.15 : 0) + dmg * 0.9, 0, 1);
-    u.uColor.value.setRGB(dmg > 0.05 ? 0.55 : 0.12, dmg > 0.05 ? 0.02 : 0.06, 0.02);
-  }
-}
-
 // ------------------------------------------------------------------ boucle principale
 const clock = new THREE.Clock();
 function loop() {
@@ -540,7 +473,7 @@ function loop() {
     }
 
     if (race) {
-      updateCamera(dt);
+      updateRaceCamera({ camera, cam, race, track, settings, camMode, vignette, xr: isXR() }, dt);
       const p = race.player;
       camera.getWorldPosition(listener.pos);
       camera.getWorldDirection(listener.fwd);
@@ -562,6 +495,8 @@ function loop() {
       effects.setPixelScale(bufSize.y / 2);
       effects.update(dt, camera.position, tmpV3.set(0, 0, 0), 0, false, 0);
     }
+    G.uTime.value += dt;
+    dynLights.update(race ? listener.pos : camera.position, dt);
     env.update(camera, dt, bufSize.y / 2, !!(race && race.playerCovered));
   } catch (e) {
     showError(e);
