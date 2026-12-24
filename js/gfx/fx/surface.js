@@ -82,8 +82,10 @@ const APPLY = `
 
 // Champs du contrat que three ne connaît pas : retirés tant que toon() n'est pas le raccourci vers pbr().
 const PBR_ONLY = ['layer', 'uvScale', 'mapping', 'lightmap', 'instanceGI', 'probe', 'wind', 'foliage', 'wear', 'dirt', 'emissiveK', 'sheen'];
+let isPbr = null;
 export function mobileMaterial(params) {
-  if (toon({}).isMeshStandardMaterial) return toon(params);
+  if (isPbr === null) { const t = toon({}); isPbr = !!t.isMeshStandardMaterial; if (!t.userData.shared) t.dispose(); }
+  if (isPbr) return toon(params);
   const p = { ...params };
   for (const k of PBR_ONLY) delete p[k];
   if (!p.clearcoat) { delete p.clearcoat; delete p.clearcoatRoughness; }

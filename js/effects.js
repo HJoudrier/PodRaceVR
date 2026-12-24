@@ -130,7 +130,7 @@ export class Effects {
 
   // Brûlure au sol : décalcomanie si le lot MAT la fournit, sinon particule couchée de longue durée
   scorch(pos, size) {
-    if (this.decals && T.decals) { this.decals.add('scorch', _d.copy(pos), UP, size, Math.random() * 6.28, 40); return; }
+    if (this.decals && T.decals) { this.decals.add('brulure', _d.copy(pos), UP, size * 1.6, Math.random() * 6.28, 40); return; }
     this.parts.spawn(SCORCH, pos.x, pos.y, pos.z, 0, 0, 0, 24, size / 2.8, pos.y - 0.3, 1, 1, 1, 1);
   }
 
