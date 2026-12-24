@@ -139,7 +139,7 @@ export class Dome {
         varying vec3 vDir; varying vec2 vP;
         const float K = 0.27;                                        // inclinaison des anneaux (aplatissement apparent)
         float ringD(float r) { float x = (r - 1.28) / 1.02; if (x < 0.0 || x > 1.0) return 0.0;
-          float t = texture2D(tNoise, vec2(x * 0.61, 0.37)).r * 0.7 + texture2D(tNoise, vec2(x * 2.3, 0.71)).b * 0.6;
+          float t = textureLod(tNoise, vec2(x * 0.43, 0.37), 1.0).r * 0.75 + textureLod(tNoise, vec2(x * 1.1, 0.71), 2.0).r * 0.45;
           return smoothstep(0.35, 0.8, t) * smoothstep(0.0, 0.06, x) * smoothstep(1.0, 0.9, x) * (1.0 - 0.9 * smoothstep(0.03, 0.0, abs(x - 0.58))); }
         void main() {
           vec2 p = mat2(0.94, 0.342, -0.342, 0.94) * vP;               // axe incliné

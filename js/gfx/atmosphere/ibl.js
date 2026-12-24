@@ -38,11 +38,12 @@ export const reflections = {
     if (parent) parent.add(group);
     ground.geometry.dispose(); ground.material.dispose();
     uSkyCube.value = cubeRT.texture;
-    const pm = new THREE.PMREMGenerator(renderer);
     if (this.sky) this.sky.dispose();
+    this.sky = null; this.active = null; this.k = 1; scene.environment = null;
+    if (!T.envSpecular) return;                                    // palier basse : seules les SH éclairent
+    const pm = new THREE.PMREMGenerator(renderer);
     this.sky = pm.fromCubemap(cubeRT.texture);
     pm.dispose();
-    this.active = null; this.k = 1;
     scene.environment = this.sky.texture;
   },
 

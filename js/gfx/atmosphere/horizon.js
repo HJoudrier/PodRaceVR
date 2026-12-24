@@ -107,10 +107,10 @@ export function buildHorizon(env) {
           vec2 uv = vec2(abs(n.x) > abs(n.z) ? vP.z : vP.x, vP.y), c = uv / vec2(7.0, 5.2), id = floor(c), q = fract(c);
           float h = fract(sin(dot(id, vec2(12.9898, 78.233)) + vRel.y * 91.7) * 43758.5453), fl = fract(sin(id.y * 7.13 + vRel.y * 311.7) * 5413.7);
           float side = 1.0 - step(0.5, n.y), w = step(0.12, q.x) * step(q.x, 0.88) * step(0.3, q.y) * step(q.y, 0.85) * side;
-          float lod = clamp(fwidth(c.x) * 1.2, 0.0, 1.0);                       // fenêtres moyennées quand elles deviennent plus petites qu'un pixel
-          float lit = mix(step(0.72 - 0.25 * step(0.86, fl), h) * w, 0.2 * side, lod);
+          float lod = smoothstep(0.12, 0.55, max(fwidth(c.x), fwidth(c.y)));                       // fenêtres moyennées quand elles deviennent plus petites qu'un pixel
+          float lit = mix(step(0.72 - 0.25 * step(0.86, fl), h) * w, 0.13 * side, lod);
           alb = mix(uC1, uC2, vRel.y) * mix(1.0, 0.45, mix(w, 0.5, lod));
-          emi = mix(uWin, vec3(0.55, 0.85, 1.0), step(0.8, fract(vRel.y * 17.0))) * lit * uGlow * (0.4 + 0.9 * fract(h * 57.0));
+          emi = mix(uWin, vec3(0.55, 0.85, 1.0), step(0.8, fract(vRel.y * 17.0))) * lit * uGlow * mix(0.4 + 0.9 * fract(h * 57.0), 0.8, lod);
           shade = smoothstep(-0.1, 0.5, (vP.y + 340.0) / 420.0);
         #else
           vec2 q = vP.xz * 0.0021; float y = vP.y * 0.0035;

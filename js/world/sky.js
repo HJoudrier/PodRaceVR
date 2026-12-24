@@ -1,7 +1,6 @@
 // Ciel, lumière du ciel et lointains : assemble les modules de js/gfx/atmosphere et tient à jour les uniforms partagés.
 import * as THREE from 'three';
 import { G } from '../gfx/shared.js';
-import { T } from '../gfx/tier.js';
 import { atmosphere, sunLight, skySH, hemisphere, skyRadiance } from '../gfx/atmosphere/model.js';
 import { installFog, setFogTheme, setFogMedium } from '../gfx/atmosphere/fog.js';
 import { Clouds } from '../gfx/atmosphere/clouds.js';
@@ -27,7 +26,8 @@ export function buildSky(env) {
   // brume : dense au niveau du sol, de l'eau ou des nuages
   env.horizonBase = th.water ? env.waterLevel : env.baseline - 6;
   const fogY = th.clouds ? th.clouds.y : env.elevated ? (th.water ? env.waterLevel : env.elevated.floorY) : env.horizonBase;
-  setFogTheme(th, fogY, th.water && !th.water.lava ? th.water.color : 0);
+  const t = env.track, low = Math.min(...t.tunnels.map((s) => t.py[(s.i0 + (((s.i1 - s.i0 + t.N) % t.N) >> 1)) % t.N]), Infinity);
+  setFogTheme(th, fogY, th.water && !th.water.lava && low < env.waterLevel ? th.water.color : 0);   // tunnel noyé sous un lac
   env.medium = 0;
   const hz = skyRadiance(th, [a.dir[0], 0.02, a.dir[2]]).map((v) => Math.min(1, v));
   env.scene.fog = new THREE.Fog(new THREE.Color().setRGB(...hz), 1, 1e5);   // active le brouillard ; ses valeurs sont ignorées (fog.js)
