@@ -58,7 +58,7 @@ Attention : le pilote automatique a lui aussi été adapté (il vise avec la dir
 pilotage, la même physique donnait de -3,3 % à +3,1 % (moorvash hors tolérance de peu), un seul tirage par circuit.
 
 Audio hors ligne (`tools/feel/audio.mjs`, vraie course, 48 kHz) : aucune valeur invalide, aucun échantillon écrêté.
-Mixage complet sur oumzara, kaldrun et marlowai : crête entre -2,9 et -1,4 dBFS selon le passage, RMS d'environ -16 dBFS. Seuls, en course,
+Mixage complet sur oumzara, kaldrun et marlowai : crête maximale de -1,9 à -1,5 dBFS, RMS moyen de -16 dBFS (palier lite : crête -2,2 à -1,4, RMS de -17,6 à -17,9). Seuls, en course,
 sur oumzara : moteurs -17 dB, musique -23 dB, ambiance -29 dB. Ces mesures ne disent rien du timbre : personne n'a encore écouté le résultat.
 
 ## Demandes d'intégration (PIPE)
