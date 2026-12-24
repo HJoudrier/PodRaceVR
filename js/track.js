@@ -397,7 +397,10 @@ export class Track {
   computeHash() {
     const t = this.theme, C = [];
     for (const k of ['shoulder', 'road', 'strata', 'plateau', 'bandH', 'glow', 'facade', 'archStone', 'archClay', 'tunnel', 'ground', 'water',
-      'sunDir', 'sunColor', 'sunIntensity', 'hemiSky', 'hemiGround', 'hemiIntensity', 'railColor', 'bridgeColor', 'elevated']) C.push(k, JSON.stringify(t[k] ?? null));
+      'sunDir', 'sunColor', 'sunIntensity', 'hemiSky', 'hemiGround', 'hemiIntensity', 'time', 'atmosphere', 'railColor', 'bridgeColor', 'elevated']) {
+      // arrondi : la dernière décimale d'un sinus n'est pas la même dans Node et dans tous les navigateurs
+      C.push(k, JSON.stringify(t[k] ?? null, (_, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)));
+    }
     return fingerprint(this.px, this.py, this.pz, this.width, this.wallH, [this.atlas.w, this.atlas.h, this.lamps.length], C.join('|'));
   }
 

@@ -8,6 +8,7 @@ const THREE = await import('three'); // après hooks.mjs : un import statique se
 const { getTrackDef, TRACKS } = await import('../../js/tracks/index.js');
 const { Track } = await import('../../js/track.js');
 const { Environment } = await import('../../js/environment.js');
+const { buildTerrain } = await import('../../js/world/terrain.js');
 const { buildProps } = await import('../../js/world/scatter.js');
 const { buildStartArea } = await import('../../js/world/startArea.js');
 // Ciel physique du jeu (lot SKY) : soleil, radiance directionnelle et harmoniques. Absent : lumière dérivée du thème.
@@ -19,9 +20,10 @@ const LAVA = 5;           // radiance d'une nappe de lave (x couleur)
 const MAX_ALBEDO = 0.85;  // aucune surface ne renvoie plus que la neige fraîche : garantit la convergence des rebonds
 const DENSITY = 0.75;     // décors projetant une ombre précalculée : ceux qui existent dès les paliers moyenne et vr
 const LEAF = 0.72;        // les cartes de feuillage sont ajourées : réduites à LEAF² de leur surface, elles laissent passer la lumière
-const DESAT = 0.22;       // les couleurs des thèmes sont plus saturées que des roches réelles : après plusieurs rebonds l'écart explose
+const DESAT = 0.32;       // les couleurs des thèmes sont plus saturées que des roches réelles : après plusieurs rebonds l'écart explose
 const sab = (T, n) => new T(new SharedArrayBuffer(Math.max(8, n * T.BYTES_PER_ELEMENT)));
 const lin = (c) => new THREE.Color(c);
+const soft = (c) => { const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return c.lerp(new THREE.Color(l, l, l), DESAT); };
 
 // ---------------------------------------------------------------- surfaces
 // Couleur et émission d'une surface en un point : mêmes formules que js/materials.js.
@@ -97,7 +99,7 @@ export function buildScene(id, log = () => {}) {
   const own = env.group.children.length;
   attempt('zone de départ', () => buildStartArea(env));
   const start = env.group.children.slice(own);
-  attempt('décors', () => buildProps(env));
+  attempt('décors', () => { buildTerrain(env); buildProps(env); });
 
   // surfaces : [pos, idx, nrm, lm (texels), albédo par sommet ou fonction]
   const atlas = track.atlas, pos = [], tri = { idx: [], lm: [], surf: [] };
@@ -208,7 +210,7 @@ export function buildScene(id, log = () => {}) {
   const th = track.theme, open = shIrradiance(light.sh, 0, 1, 0).map((e, q) => e + light.sun[q] * Math.max(0, light.sunDir.y));
   const plane = (y, c, k, e = 0, far = 0) => [y, far, ...[c.r, c.g, c.b].map((v, q) => (Math.min(MAX_ALBEDO, v * k) * open[q]) / Math.PI + v * e)];
   const planes = [];
-  if (th.water) planes.push(th.water.lava ? plane(env.waterLevel, lin(th.water.color), 0, LAVA) : plane(env.waterLevel, lin(th.water.color), 0.6));
+  if (th.water) planes.push(th.water.lava ? plane(env.waterLevel, soft(lin(th.water.color)), 0, LAVA) : plane(env.waterLevel, lin(th.water.color), 0.6));
   if (th.clouds) planes.push(plane(th.clouds.y, lin(th.clouds.color), 0.8));
   planes.push(plane(env.elevated ? env.elevated.floorY : env.baseline - 12, gc, 1, 0, 1)); // seulement si le rayon n'a rien touché
 
@@ -270,8 +272,8 @@ export function rasterize(scene, div, withSurface) {
         if (withSurface) {
           if (col) { const c = col.array; for (let j = 0; j < 3; j++) vc[j] = u * c[ia * 3 + j] + v * c[ib * 3 + j] + z * c[ic * 3 + j]; } else vc[0] = vc[1] = vc[2] = 1;
           m.fn(R.pos[k], R.pos[k + 1], R.pos[k + 2], R.nrm[k + 1], vc, s);
-          const lum = 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2];
-          for (let c = 0; c < 3; c++) { R.alb[k + c] = Math.min(MAX_ALBEDO, s[c] + (lum - s[c]) * DESAT); R.emi[k + c] = s[3 + c]; }
+          const lum = 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2], le = 0.2126 * s[3] + 0.7152 * s[4] + 0.0722 * s[5];
+          for (let c = 0; c < 3; c++) { R.alb[k + c] = Math.min(MAX_ALBEDO, s[c] + (lum - s[c]) * DESAT); R.emi[k + c] = s[3 + c] + (le - s[3 + c]) * DESAT; }
         }
       }
     }
