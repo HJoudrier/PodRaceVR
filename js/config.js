@@ -133,7 +133,9 @@ export const DEFAULT_SETTINGS = {
   touch: 'auto',          // commandes tactiles : auto (téléphone/tablette), on, off
   touchSteer: 'joystick', // joystick | tilt (inclinaison du téléphone)
   autoThrottle: false,    // accélération automatique (le pouce droit reste libre)
-  quality: 'auto',        // auto | basse | moyenne | haute
+  quality: 'auto',        // auto | basse | moyenne | haute | ultra
+  dynRes: true,           // résolution et effets ajustés au temps d'image
+  lensFx: true,           // effets d'objectif : grain, aberration, reflets, profondeur de champ du hangar
   motionBlur: 'normal',   // flou de vitesse à l'écran : off | leger | normal | fort
 };
 

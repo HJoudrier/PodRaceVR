@@ -300,7 +300,9 @@ export class Menu {
     seg('Avaries', 'breakdowns', Object.entries(BREAKDOWNS).map(([k, v]) => [k, v.label]));
     seg('Pillards', 'raiders', Object.entries(RAIDERS).map(([k, v]) => [k, v.label]));
     seg('Caméra', 'camera', [['chase', 'Poursuite'], ['cockpit', 'Cockpit']]);
-    seg('Qualité', 'quality', [['auto', 'Auto'], ['basse', 'Basse'], ['moyenne', 'Moyenne'], ['haute', 'Haute']]);
+    seg('Qualité', 'quality', [['auto', 'Auto'], ['basse', 'Basse'], ['moyenne', 'Moyenne'], ['haute', 'Haute'], ['ultra', 'Ultra']]);
+    seg('Résolution', 'dynRes', [[true, 'Adaptative'], [false, 'Fixe']]);
+    seg('Objectif', 'lensFx', [[true, 'Cinéma'], [false, 'Neutre']]);
     seg('Flou de vitesse', 'motionBlur', [['off', 'Aucun'], ['leger', 'Léger'], ['normal', 'Normal'], ['fort', 'Fort']]);
     const vol = document.createElement('div');
     vol.className = 'opt-row';
