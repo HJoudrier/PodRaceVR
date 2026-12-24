@@ -212,7 +212,7 @@ const LINE_FRAG = `
   varying vec3 vC;
   varying vec2 vQ;
   void main() {
-    float a = (1.0 - vQ.x * vQ.x) * (0.5 + 0.5 * vQ.y);
+    float a = (1.0 - vQ.x * vQ.x) * (0.22 + 0.22 * vQ.y);
     gl_FragColor = vec4(vC * a, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

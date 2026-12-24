@@ -428,7 +428,7 @@ vec3 hrBase = diffuseColor.rgb;
 #ifdef HR_HOTCRACK
 {
   float ho = smoothstep( 0.34, 0.06, S.h ) * uAge.w;  // creux incandescents : du rouge sombre à l'orange clair
-  totalEmissiveRadiance += vec3( 6.0, 1.35 * ho, 0.16 * ho * ho ) * ho * ho;
+  totalEmissiveRadiance += vec3( 1.7, 0.36 * ho, 0.04 * ho * ho ) * ho * ho;
 }
 #endif
 #ifdef HR_WEATHER
