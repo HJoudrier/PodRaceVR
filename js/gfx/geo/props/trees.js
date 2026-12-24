@@ -1,7 +1,7 @@
 // Arbres : tronc et branches en tubes, houppier en cartes de feuillage à normales sphériques. Unité = hauteur de l'arbre.
 // Chaque espèce est décrite une fois ; le LOD 1 réduit les tubes et ne garde qu'une carte sur trois, agrandie.
 import { mulberry32 } from '../../../util.js';
-import { Geo, xf } from '../builder.js';
+import { Geo, xf, memo } from '../builder.js';
 import { cell } from '../foliage.js';
 import { bakeVertexAO } from '../process.js';
 import { vnoise2 } from '../noise.js';
@@ -50,7 +50,7 @@ const limb = (g, a, b, r0, r1, segs, seed, { bow = 0.08, n = 4, phase = 0, windK
 const bark = (g, hex) => g.color(hex);
 const finish = (g, res = 24, strength = 0.7) => bakeVertexAO(g.build(), { strength, res });
 
-function species(ctx, { seeds, radius, trunk, leaves, tint, bark: barkHex, sway = 1, leafExtra, impostor = true, every }) {
+function species(ctx, name, { seeds, radius, trunk, leaves, tint, bark: barkHex, sway = 1, leafExtra, impostor = true, every }) {
   const lod = { value: 1e9 };
   const m0 = leafMat(ctx, lod, true, sway, leafExtra), m1 = ctx.mat('leaf1:' + sway, () => leafMat(ctx, null, false, sway, leafExtra));
   const bm = barkMat(ctx, sway);
@@ -58,11 +58,14 @@ function species(ctx, { seeds, radius, trunk, leaves, tint, bark: barkHex, sway 
     radius, tint, impostor, lodUniform: lod,
     variants: seeds.map((seed) => ({
       lods: [0, 1].map((l) => {
-        const t = new Geo(), f = new Geo();
-        bark(t, barkHex); t.hasWind = true;
-        trunk(t, l, mulberry32(seed));
-        leaves(f, l, mulberry32(seed + 77), (list, no, o) => crown(f, list, no, l, mulberry32(seed + 5), { every, ...o }), seed);
-        return [{ geo: finish(t), mat: bm }, { geo: f.build({ card: l === 0 }), mat: l ? m1 : m0, tint: true, leaf: true }];
+        const [wood, foliage] = memo(`${name}${seed}:${l}`, () => {
+          const t = new Geo(), f = new Geo();
+          bark(t, barkHex); t.hasWind = true;
+          trunk(t, l, mulberry32(seed));
+          leaves(f, l, mulberry32(seed + 77), (list, no, o) => crown(f, list, no, l, mulberry32(seed + 5), { every, ...o }), seed);
+          return [finish(t), f.build({ card: l === 0 })];
+        });
+        return [{ geo: wood, mat: bm }, { geo: foliage, mat: l ? m1 : m0, tint: true, leaf: true }];
       }),
     })),
   };
@@ -75,7 +78,7 @@ function roots(g, n, segs, { r = 0.03, out = 0.16, h = 0.12, y0 = 0.2, rnd, wide
   }
 }
 
-export const broadleaf = (ctx) => species(ctx, {
+export const broadleaf = (ctx) => species(ctx, 'broadleaf', {
   seeds: [11, 37], radius: 0.16, tint: ctx.P.colors || ctx.biome.leaves, bark: 0x6a5440,
   trunk(g, l, rnd) {
     const s = l ? 5 : 8, lean = (rnd() - 0.5) * 0.08;
@@ -94,7 +97,7 @@ export const broadleaf = (ctx) => species(ctx, {
   },
 });
 
-export const redwood = (ctx) => species(ctx, {
+export const redwood = (ctx) => species(ctx, 'redwood', {
   seeds: [5, 23], radius: 0.075, tint: ctx.P.colors || ctx.biome.leaves, bark: 0x7a4a30, sway: 0.8, every: 2,
   trunk(g, l, rnd) {
     const s = l ? 6 : 11, w = rnd() * 6;
@@ -126,7 +129,7 @@ export const redwood = (ctx) => species(ctx, {
   },
 });
 
-export const giantTree = (ctx) => species(ctx, {
+export const giantTree = (ctx) => species(ctx, 'giantTree', {
   seeds: [3], radius: 0.13, tint: ctx.P.colors || ctx.biome.leaves, bark: 0x67503a, sway: 0.6,
   trunk(g, l, rnd) {
     const s = l ? 8 : 16;
@@ -160,7 +163,7 @@ export const giantTree = (ctx) => species(ctx, {
   },
 });
 
-export const swampTree = (ctx) => species(ctx, {
+export const swampTree = (ctx) => species(ctx, 'swampTree', {
   seeds: [7, 31], radius: 0.17, tint: ctx.P.colors || ctx.biome.leaves, bark: 0x55483a,
   trunk(g, l, rnd) {
     roots(g, l ? 5 : 9, l ? 3 : 5, { r: 0.017, out: 0.19, h: 0.16, y0: 0.25, rnd, wide: 1.2 });
@@ -180,7 +183,7 @@ export const swampTree = (ctx) => species(ctx, {
   },
 });
 
-export const jungleTree = (ctx) => species(ctx, {
+export const jungleTree = (ctx) => species(ctx, 'jungleTree', {
   seeds: [9, 41], radius: 0.085, tint: ctx.P.colors || ctx.biome.leaves, bark: 0x857560,
   trunk(g, l, rnd) {
     const s = l ? 6 : 10, b = (rnd() - 0.5) * 0.06;
@@ -219,7 +222,7 @@ export function frond(g, x, y, z, a, len, wid, rise, droop, name, segs, { phase 
 }
 
 const palmLean = (rnd) => 0.1 + rnd() * 0.14;
-export const palm = (ctx) => species(ctx, {
+export const palm = (ctx) => species(ctx, 'palm', {
   seeds: [13, 29], radius: 0.12, tint: ctx.P.colors || ctx.biome.leaves, bark: 0xa08a68,
   trunk(g, l, rnd) {
     const b = palmLean(rnd), p = [], n = l ? 5 : 9;

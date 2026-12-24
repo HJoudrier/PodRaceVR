@@ -182,7 +182,7 @@ function addPlaced(env, ctx, field, S, count) {
   }
 }
 
-export function buildProps(env) {
+export function* buildProps(env) {
   const ctx = makeContext(env);
   env.props = new InstanceField(env.group, env.theme.fogFar);
   // les entrées d'un même type partagent modèles, listes d'instances et lignes d'imposteur
@@ -194,7 +194,7 @@ export function buildProps(env) {
     for (const k of AXES) g[k] = (g[k] || []).concat(S[k].slice(0, n));
     g.n += n;
   }
-  for (const g of groups.values()) addPlaced(env, ctx, env.props, g, g.n);
+  for (const g of groups.values()) { addPlaced(env, ctx, env.props, g, g.n); yield; }
   env.props.finalize();
   env.visibility = buildVisibility(env, env.props.list);
   env.cover = T.grass > 0 && !env.elevated && (env.biome.ground || env.biome.pebbles) ? new GroundCover(env, ctx) : null;

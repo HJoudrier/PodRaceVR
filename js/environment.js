@@ -100,15 +100,27 @@ export class Environment {
   }
 
   build() {
+    const it = this.steps();
+    while (!it.next().done);
+    return this;
+  }
+
+  // Même construction, en rendant la main au navigateur entre les étapes (écran de chargement fluide sur téléphone).
+  async buildAsync() {
+    const it = this.steps();
+    while (!it.next().done) await new Promise((r) => setTimeout(r));
+    return this;
+  }
+
+  * steps() {
     const th = this.theme;
-    buildSky(this);
-    buildTerrain(this);
+    buildSky(this); yield;
+    yield* buildTerrain(this); yield;
     if (th.water) buildWater(this);
-    buildProps(this);
-    buildStartArea(this);
+    yield* buildProps(this);
+    buildStartArea(this); yield;
     this.weather = new Weather(this.group, th.weather);
     this.traffic = th.traffic ? new Traffic(this.group, this.track, th.traffic) : null;
-    return this;
   }
 
   // n = nombre de feux rouges allumés (0..5), go = vert

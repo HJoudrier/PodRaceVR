@@ -2,34 +2,11 @@
 import * as THREE from 'three';
 import { rockMaterial } from '../../../materials.js';
 import { mulberry32, clamp } from '../../../util.js';
-import { Geo } from '../builder.js';
-import { icoSphere, simplify, shadeMesh, bakeVertexAO } from '../process.js';
-import { ridged3, ridged2, vnoise3, vnoise2 } from '../noise.js';
+import { Geo, memo } from '../builder.js';
+import { ROCKS } from './rockData.js';
+import { shadeMesh, bakeVertexAO } from '../process.js';
+import { ridged2, vnoise3, vnoise2 } from '../noise.js';
 import { geoMat, contract } from '../mat.js';
-
-// Rocher unité (rayon ~1, base aplatie) : on rabote une icosphère par des plans de fracture, puis on creuse.
-function sculpt(seed, { planes = 11, ridge = 0.2, flat = 0.8, ledge = 0.05, sx = 1, sz = 0.85 } = {}) {
-  const m = icoSphere(3), P = m.P, rnd = mulberry32(seed * 977 + 5);
-  const cuts = [];
-  for (let k = 0; k < planes; k++) {
-    const y = rnd() * 1.5 - 0.6, a = rnd() * 6.283, r = Math.sqrt(Math.max(0, 1 - Math.min(1, y * y)));
-    const l = Math.hypot(r, y);
-    cuts.push([(Math.cos(a) * r) / l, y / l, (Math.sin(a) * r) / l, 0.56 + rnd() * 0.32]);
-  }
-  for (let i = 0; i < P.length; i += 3) {
-    let x = P[i], y = P[i + 1], z = P[i + 2];
-    for (const c of cuts) {
-      const d = x * c[0] + y * c[1] + z * c[2] - c[3];
-      if (d > 0) { x -= c[0] * d * 0.94; y -= c[1] * d * 0.94; z -= c[2] * d * 0.94; }
-    }
-    const k = 1 + ridge * (ridged3(x * 1.5 + seed, y * 1.5, z * 1.5, 3) - 0.55) + 0.06 * vnoise3(x * 5 + seed, y * 5, z * 5);
-    const s = ledge * Math.round(vnoise2(y * 7 + seed, 0.5) * 2); // bancs horizontaux en saillie
-    x *= (k + s) * sx; z *= (k + s) * sz; y *= k * flat;
-    if (y < -0.34) y = -0.34 + (y + 0.34) * 0.12;
-    P[i] = x; P[i + 1] = y; P[i + 2] = z;
-  }
-  return m;
-}
 
 function paintRock(g, seed) {
   const p = g.attributes.position, n = g.attributes.normal, c = new Float32Array(p.count * 3);
@@ -42,28 +19,21 @@ function paintRock(g, seed) {
   return bakeVertexAO(g, { strength: 0.8, res: 18, curv: true });
 }
 
-// Trois maillages QEM à partir de la même sculpture ; les bascules se font quand l'erreur projetée est < 1 pixel.
-function rockLods(seed, opt, targets) {
-  let m = sculpt(seed, opt), acc = 0;
-  const geos = [], errs = [];
-  for (const t of targets) {
-    m = simplify(m, t); acc += m.err;
-    geos.push(paintRock(shadeMesh(m, t > 200 ? 36 : 50), seed)); errs.push(acc);
-  }
-  return { geos, errs };
-}
+// Deux rochers, trois niveaux chacun, simplifiés hors ligne (tools/geo/rocks.mjs) ; les bascules se font quand l'erreur
+// projetée est inférieure au pixel. Restent à l'exécution : normales, occlusion et courbure par sommet.
+const bytes = (s, T) => new T(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer);
+const rockLods = (seed) => memo('rock' + seed, () => ROCKS[seed].map(({ p, i }) => {
+  const I = bytes(i, Uint16Array);
+  return paintRock(shadeMesh({ P: Float32Array.from(bytes(p, Int16Array), (v) => v / 16384), I }, I.length > 600 ? 36 : 50), seed);
+}));
 
 export const rockMat = (ctx, layer = 'rock') => ctx.mat('rock:' + layer, () => geoMat({ vertexColors: true, layer, mapping: 'triplanar', uvScale: 4, wear: 0.5, instanceGI: true }));
 
 export function rock(ctx) {
   const mat = rockMat(ctx, ctx.biome.rockLayer);
-  const shapes = [[3, {}], [8, { planes: 15, flat: 1.05, sx: 0.85, ledge: 0.07 }]];
   return {
     radius: 1, tilt: 0.25, tint: ctx.P.colors || ctx.theme.rockColors,
-    variants: shapes.map(([seed, opt]) => {
-      const r = rockLods(seed, opt, [460, 130, 36]);
-      return { lods: r.geos.map((geo) => [{ geo, mat, tint: true }]), errs: r.errs };
-    }),
+    variants: [3, 8].map((seed) => ({ lods: rockLods(seed).map((geo) => [{ geo, mat, tint: true }]), errs: ROCKS[seed].map((l) => l.err) })),
   };
 }
 
@@ -101,7 +71,7 @@ export function mesa(ctx) {
     return [r, y];
   };
   const mk = (seed, tiers) => ({
-    lods: [[60, 20], [34, 11]].map(([s, r]) => [{ geo: paintColumn(column(s, r, shape(seed, tiers), [0, 1.0, 0]), 34), mat }]), errs: [0.006, 0.02],
+    lods: [[60, 20], [34, 11]].map(([s, r]) => [{ geo: memo(`mesa${seed}:${s}`, () => paintColumn(column(s, r, shape(seed, tiers), [0, 1.0, 0]), 34)), mat }]), errs: [0.006, 0.02],
   });
   return { radius: 1.35, variants: [mk(3, true), mk(11, false)] };
 }
@@ -119,7 +89,7 @@ export function spire(ctx) {
     return [r, v, 0.1 * v * v + 0.03 * vnoise2(v * 5 + seed, 2), 0.05 * vnoise2(v * 4, seed)];
   };
   const mk = (seed, capR) => ({
-    lods: [[28, 34], [16, 19], [9, 10]].map(([s, r]) => [{ geo: paintColumn(column(s, r, shape(seed, capR), [0.1, 1.0, 0]), 44), mat }]), errs: [0, 0.006, 0.02],
+    lods: [[28, 34], [16, 19], [9, 10]].map(([s, r]) => [{ geo: memo(`spire${seed}:${s}`, () => paintColumn(column(s, r, shape(seed, capR), [0.1, 1.0, 0]), 44)), mat }]), errs: [0, 0.006, 0.02],
   });
   return { radius: 0.5, tint: null, variants: [mk(2, 0.13), mk(9, 0.05)] };
 }

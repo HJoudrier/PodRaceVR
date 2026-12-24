@@ -229,3 +229,14 @@ export function xf(x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1) {
   return new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s);
 }
 export { lin };
+
+// Modèles indépendants du thème et du palier : construits une seule fois par session, quel que soit le circuit.
+const models = new Map();
+export function memo(key, make) { let m = models.get(key); if (!m) models.set(key, m = make()); return m; }
+// Copie légère qui partage les tampons : chaque liste d'instances y ajoute ses propres attributs.
+export function shareGeometry(geo) {
+  const g = new THREE.BufferGeometry();
+  for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+  g.setIndex(geo.index); g.boundingSphere = geo.boundingSphere;
+  return g;
+}

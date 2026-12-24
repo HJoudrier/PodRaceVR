@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { T } from '../tier.js';
 import { ImpostorAtlas } from './impostor.js';
+import { shareGeometry } from './builder.js';
 
 const CELL = 160;
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3();
@@ -64,9 +65,9 @@ export class InstanceField {
     for (const parts of lods) {
       const list = { mat: dyn(16), gi: dyn(4), col: s.col ? dyn(3) : null, meshes: [], n: 0 };
       for (const p of parts) {
-        const mesh = new THREE.InstancedMesh(p.geo, p.mat, 0);
+        const geo = shareGeometry(p.geo), mesh = new THREE.InstancedMesh(geo, p.mat, 0);
         mesh.instanceMatrix = list.mat;
-        p.geo.setAttribute('aGI', list.gi);
+        geo.setAttribute('aGI', list.gi);
         if (p.tint && list.col) mesh.instanceColor = list.col;
         mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false;
         mesh.name = 'props'; mesh.renderOrder = def.order || (p.leaf ? 1 : 0);

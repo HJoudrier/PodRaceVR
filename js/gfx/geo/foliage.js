@@ -181,13 +181,18 @@ export function foliageAtlas() {
     }
   }
   // part de pixels opaques de chaque case au niveau 0 : chaque mipmap est rééchelonnée pour la conserver
-  const coverage = (d, s, cx, cy, k) => {
-    const c = s / 4; let n = 0;
-    for (let y = cy * c; y < (cy + 1) * c; y++) for (let x = cx * c; x < (cx + 1) * c; x++) if (d[4 * (y * s + x) + 3] * k > CUT) n++;
-    return n / (c * c);
+  const hist = new Uint32Array(256);
+  const histogram = (d, s, cx, cy) => {
+    const c = s / 4; hist.fill(0);
+    for (let y = cy * c; y < (cy + 1) * c; y++) for (let o = 4 * (y * s + cx * c) + 3, e = o + 4 * c; o < e; o += 4) hist[d[o]]++;
+    return c * c;
   };
   const want = [];
-  for (let cy = 0; cy < 4; cy++) for (let cx = 0; cx < 4; cx++) want.push(coverage(L0, S, cx, cy, 1));
+  for (let cy = 0; cy < 4; cy++) for (let cx = 0; cx < 4; cx++) {
+    const n = histogram(L0, S, cx, cy); let k = 0;
+    for (let a = Math.ceil(CUT); a < 256; a++) k += hist[a];
+    want.push(k / n);
+  }
   const mips = [{ data: L0, width: S, height: S }];
   let prev = L0;
   for (let s = S >> 1; s >= 1; s >>= 1) {
@@ -201,9 +206,10 @@ export function foliageAtlas() {
     if (s >= 16) {
       out = new Uint8Array(d);
       for (let cy = 0; cy < 4; cy++) for (let cx = 0; cx < 4; cx++) {
-        let lo = 0.5, hi = 5;
-        for (let it = 0; it < 6; it++) { const m = (lo + hi) / 2; if (coverage(d, s, cx, cy, m) < want[cy * 4 + cx]) lo = m; else hi = m; }
-        const c = s / 4, k = (lo + hi) / 2;
+        // seuil d'alpha qui laisse passer la même proportion de pixels
+        const n = histogram(d, s, cx, cy), c = s / 4; let q = 0, a = 255;
+        while (a > 21 && q + hist[a] <= want[cy * 4 + cx] * n) q += hist[a--];
+        const k = Math.min(5, CUT / a);
         for (let y = cy * c; y < (cy + 1) * c; y++) for (let x = cx * c; x < (cx + 1) * c; x++) { const o = 4 * (y * s + x) + 3; out[o] = Math.min(255, d[o] * k); }
       }
     }

@@ -68,11 +68,12 @@ for (const id of arg('tracks', 'oumzara').split(',')) {
     const track = new Track(def);
     scene.add(track.build());
     const times = [];
-    let env;
+    let env, longest = 0;
     for (let k = 0; k <= o.bench; k++) {
       if (env) env.dispose();
       const t0 = performance.now();
-      env = new Environment(scene, track, { density: T.density }).build();
+      env = new Environment(scene, track, { density: T.density });
+      if (k === 0 && env.steps) { let a = t0; for (const it = env.steps(); !it.next().done;) { const b = performance.now(); longest = Math.max(longest, Math.round(b - a)); a = b; } } else env.build();
       times.push(Math.round(performance.now() - t0));
     }
     if (o.pvs && env.visibility) env.visibility.step(0, 0, 1e9); else env.visibility = null;
@@ -81,7 +82,7 @@ for (const id of arg('tracks', 'oumzara').split(',')) {
       const { showcase } = await import('/js/world/scatter.js');
       showcase(env, o.prop);
     }
-    return { build: times, len: Math.round(track.length) };
+    return { build: times, longest, len: Math.round(track.length) };
   }, { id, o });
   if (cdp) { // temps cumulé (ms) par fonction du projet
     const { profile } = await cdp.send('Profiler.stop'), nodes = new Map(profile.nodes.map((n) => [n.id, n])), self = new Map(), tot = new Map();

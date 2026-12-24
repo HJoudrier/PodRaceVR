@@ -190,7 +190,7 @@ function tessellate(env, relief) {
   return { P, idx };
 }
 
-export function buildTerrain(env) {
+export function* buildTerrain(env) {
   const th = env.theme, B = env.biome;
   env.terrainTiles = [];
   const mat = geoMat({ vertexColors: true, layer: B.layers[0], layer2: B.layers[1], blend: 'attribute', mapping: 'world', roughness: 0.96, emissiveK: 0.35, lightmap: !!bake.terrainUV });
@@ -203,7 +203,9 @@ export function buildTerrain(env) {
     const m = new THREE.Mesh(g, mat); m.name = 'terrain'; env.group.add(m);
     return;
   }
-  const R = env.relief, { P, idx } = tessellate(env, R), n = P.length / 3, nt = idx.length / 3;
+  const R = env.relief, { P, idx } = tessellate(env, R);
+  yield;
+  const n = P.length / 3, nt = idx.length / 3;
   // normales lissées pondérées par la surface, puis concavité (creux = occlusion + dépôts)
   const nrm = new Float32Array(3 * n);
   for (let t = 0; t < idx.length; t += 3) {
