@@ -15,9 +15,9 @@ export const PLANETS = [
     ],
     theme: {
       // Matin polaire : soleil rasant et pâle dans l'axe, ombres bleues, brume de neige au sol. Froid dominant, chaud réservé aux drapeaux.
-      time: { label: 'Matin polaire', az: 32, el: 13, kelvin: 5600 },
-      atmosphere: { rayleigh: [7, 15.5, 33], mie: 1.6, mieColor: [0.95, 0.98, 1], mieG: 0.8, fog: { visibility: 9000, height: 80, air: 6 }, clouds: { cover: 0.32, cirrus: 0.7, density: 0.7 }, snow: 1, heat: 0 },
-      grade: { ev: -0.1, temp: -0.12, contrast: 1.06, saturation: 0.95, shadows: 0x8fb4e8, highlights: 0xfff2e0 },
+      time: { label: 'Matin polaire', az: 32, el: 13, kelvin: 6300 },
+      atmosphere: { rayleigh: [7, 15.5, 33], mie: 1.6, mieColor: [0.86, 0.95, 1], mieG: 0.8, fog: { visibility: 9000, height: 80, air: 6 }, clouds: { cover: 0.32, cirrus: 0.7, density: 0.7 }, snow: 1, heat: 0 },
+      grade: { ev: 0, temp: -0.3, contrast: 1.06, saturation: 0.95, shadows: 0x8fb4e8, highlights: 0xfff2e0 },
       layers: { ground: 'snow', groundAlt: 'ice', road: 'snow', wall: 'ice', plateau: 'snow', arch: 'ice', tunnel: 'ice', rock: 'rock' },
       skyTop: 0x4f78ae, skyHorizon: 0xd9e2ea,
       suns: [{ color: 0xfffaf0, size: 0.9 }], stars: 0,
@@ -109,7 +109,7 @@ export const PLANETS = [
       // Crépuscule volcanique : soleil éteint par les cendres, la lave devient la lumière principale (éclairage par le bas).
       time: { label: 'Crépuscule de cendres', az: 24, el: 5.5, kelvin: 4600, lux: 90000, ev: -1.1 },
       atmosphere: { rayleigh: [9, 5, 4], mie: 5, mieColor: [1, 0.5, 0.26], mieG: 0.7, absorb: [0.3, 5, 10], fog: { visibility: 4200, height: 130, air: 4 }, clouds: { cover: 0.62, cirrus: 0.2, density: 1.6, tint: [0.62, 0.5, 0.46], sunThrough: 0.5 }, heat: 1, dust: 0.6 },
-      grade: { ev: 0, temp: 0.15, contrast: 1.12, saturation: 1.05, shadows: 0x6a4a5a, highlights: 0xffc890 },
+      grade: { ev: 0.1, temp: 0.15, contrast: 1.12, saturation: 1.05, shadows: 0x6a4a5a, highlights: 0xffc890 },
       layers: { ground: 'gravel', groundAlt: 'rock', road: 'gravel', wall: 'lava', plateau: 'gravel', arch: 'lava', tunnel: 'lava', rock: 'rock' },
       skyTop: 0x5a2010, skyHorizon: 0xd87a34,
       suns: [{ color: 0xffb070, size: 1.5 }], stars: 0.25,
@@ -202,9 +202,9 @@ export const PLANETS = [
     ],
     theme: {
       // Dernière lueur : horizon orange derrière les tours, zénith indigo, fenêtres et enseignes cyan. Contraste chaud/froid maximal.
-      time: { label: 'Fin du crépuscule', az: 30, el: 2.7, kelvin: 5200, ev: -1.0 },
+      time: { label: 'Fin du crépuscule', az: 30, el: 3.6, kelvin: 7000, ev: -1.0 },
       atmosphere: { rayleigh: [7, 11.5, 34], mie: 2.2, mieColor: [1, 0.72, 0.6], mieG: 0.72, absorb: [1, 5.4, 0.9], fog: { visibility: 3200, height: 170, air: 5 }, clouds: { cover: 0.3, cirrus: 0.9, density: 0.6 }, wet: 0.35 },
-      grade: { ev: 0, temp: -0.02, contrast: 1.1, saturation: 1.08, shadows: 0x5a6ab8, highlights: 0xffd0a0 },
+      grade: { ev: 0, temp: -0.25, contrast: 1.1, saturation: 1.04, shadows: 0x5a6ab8, highlights: 0xffd0a0 },
       layers: { ground: 'concrete', groundAlt: 'asphalt', road: 'asphalt', wall: 'concrete', plateau: 'concrete', arch: 'metalPainted', tunnel: 'metal', rock: 'concrete' },
       skyTop: 0x3a2a6a, skyHorizon: 0xe07a4a,
       suns: [{ color: 0xffd0a0, size: 1.5 }], stars: 0.55,
@@ -286,9 +286,9 @@ export const PLANETS = [
     ],
     theme: {
       // Aube dans la brume : disque solaire à peine visible, silhouettes en plans successifs. Verts gris, valeurs resserrées.
-      time: { label: 'Aube brumeuse', az: -26, el: 12, kelvin: 5200, ev: -0.45 },
-      atmosphere: { rayleigh: [5.5, 14, 13], mie: 7, mieColor: [0.9, 1, 0.8], mieG: 0.72, fog: { visibility: 620, height: 34, air: 8 }, clouds: { cover: 0.72, density: 1, alt: 0.8, tint: [0.84, 0.92, 0.8], sunThrough: 0.34 }, mist: 1.6, wet: 0.7 },
-      grade: { ev: 0.15, temp: 0.02, contrast: 1.1, saturation: 0.88, shadows: 0x6a8478, highlights: 0xf2f0cc },
+      time: { label: 'Aube brumeuse', az: -26, el: 12, kelvin: 5900, ev: -0.45 },
+      atmosphere: { rayleigh: [5.5, 14, 13], mie: 7, mieColor: [0.82, 1, 0.8], mieG: 0.72, fog: { visibility: 620, height: 34, air: 8 }, clouds: { cover: 0.72, density: 1, alt: 0.8, tint: [0.84, 0.92, 0.8], sunThrough: 0.34 }, mist: 1.6, wet: 0.7 },
+      grade: { ev: 0.15, temp: -0.05, tint: -0.2, contrast: 1.12, saturation: 0.92, shadows: 0x6a8478, highlights: 0xf2f0cc },
       layers: { ground: 'mud', groundAlt: 'moss', road: 'mud', wall: 'cliff', plateau: 'moss', arch: 'bark', tunnel: 'wood', rock: 'rock' },
       skyTop: 0x6a8a80, skyHorizon: 0xc8d0c0,
       suns: [{ color: 0xf6f4d8, size: 1.2 }], stars: 0,
@@ -463,7 +463,7 @@ export const PLANETS = [
       // Midi écrasant : lumière blanche et dure, ciel délavé par la poussière, carcasses en contre-jour.
       time: { label: 'Midi', az: 38, el: 53, kelvin: 5900 },
       atmosphere: { rayleigh: [6.4, 12.5, 25], mie: 3.8, mieColor: [1, 0.93, 0.78], mieG: 0.72, fog: { visibility: 6500, height: 160 }, clouds: { cover: 0.1, cirrus: 0.55, density: 0.5 }, heat: 1, dust: 0.8, wind: 0.8 },
-      grade: { ev: -0.2, temp: 0.06, contrast: 1.12, saturation: 0.9, shadows: 0x9aa0b8, highlights: 0xfff2d8 },
+      grade: { ev: 0.05, temp: 0.06, contrast: 1.14, saturation: 0.95, shadows: 0x9aa0b8, highlights: 0xfff2d8 },
       layers: { ground: 'sandRipple', groundAlt: 'sand', road: 'sand', wall: 'rockStrata', plateau: 'sand', arch: 'metalRusty', tunnel: 'metalRusty', rock: 'rock' },
       skyTop: 0x6a90bc, skyHorizon: 0xece4d2,
       suns: [{ color: 0xffffff, size: 1 }], stars: 0,
@@ -547,7 +547,7 @@ export const PLANETS = [
       // Grand soleil tropical : ciel profond, eau turquoise, cumulus de beau temps. Saturation maximale, ombres courtes.
       time: { label: 'Midi tropical', az: -52, el: 52, kelvin: 5800 },
       atmosphere: { rayleigh: [4.6, 15.5, 37], mie: 0.9, fog: { visibility: 14000, height: 240 }, clouds: { cover: 0.36, cirrus: 0.25, alt: 1.2, thick: 1.6 } },
-      grade: { ev: -0.1, temp: 0.02, contrast: 1.06, saturation: 1.1, shadows: 0x8ab8d8, highlights: 0xfffae8 },
+      grade: { ev: 0.2, temp: 0.02, contrast: 1.08, saturation: 1.12, shadows: 0x8ab8d8, highlights: 0xfffae8 },
       layers: { ground: 'sand', groundAlt: 'grass', road: 'concrete', wall: 'cliff', plateau: 'grass', arch: 'cliff', tunnel: 'cliff', rock: 'rock' },
       skyTop: 0x1f80c4, skyHorizon: 0xc8ecec,
       suns: [{ color: 0xffffff, size: 1 }], stars: 0,
@@ -555,7 +555,7 @@ export const PLANETS = [
       bridgeColor: 0xe6dcc2, pylonColor: 0xb8b4a8,
       ground: { base: 0xeedcaa, dark: 0xd8c08a, light: 0x6aa848 }, dunes: { amp: 1.6, freq: 0.9 }, shoulder: 0xe6d4a4,
       groundByHeight: true,
-      water: { offset: -3, color: 0x1fb8b8, deep: 0x04405e, absorb: [0.36, 0.06, 0.05], chop: 0.42, foam: 0.25 },
+      water: { offset: -3, color: 0x3ff0e0, deep: 0x0a86a8, absorb: [0.42, 0.075, 0.06], chop: 0.42, foam: 0.25 },
       road: { base: '#e6dcc2', speckDark: 'rgba(140,120,80,0.10)', speckLight: 'rgba(255,255,255,0.2)', rippleDark: 'rgba(150,130,90,0.15)', rippleLight: 'rgba(255,255,255,0.2)', groove: 'rgba(140,120,80,0.16)', kerbA: '#ffffff', kerbB: '#2a90c8' },
       markerColors: [0xffffff, 0x2a90c8], flagColors: [0x2a90c8, 0xf2c14e, 0xffffff, 0xe9542f],
       strata: [0xc8c4b8, 0xb0ac9f, 0xd6d2c6, 0x9e9a8e, 0xcfcbbf, 0xa8a497, 0xdedad0], plateau: 0x6aa848, bandH: 6,

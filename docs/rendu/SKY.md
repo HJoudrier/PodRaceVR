@@ -31,7 +31,7 @@ harmoniques sphériques, image d'environnement, couleur de l'eau. `js/gfx/atmosp
 | Brouillard en hauteur, exponentiel en hauteur | runtime | `fog.js` | tous | intégrale analytique ; par sommet en basse, par pixel ailleurs |
 | Brouillard volumétrique | équivalent | `fog.js`, `veils.js` | tous | brume analytique + nappes instanciées ; pas de volume ombré |
 | Brouillard par froxels | non applicable | | | demande des compute shaders ou une cible 3D par image, hors budget mobile et VR |
-| Rayons divins | équivalent | `sunScreen()` | haute, ultra | la passe appartient à PIPE ; SKY fournit la position et la force |
+| Rayons divins | runtime (PIPE) | `post/depthfx.js` | haute, ultra | la passe appartient à PIPE et lit `G.uSunDir` ; le disque solaire HDR du dôme l'alimente |
 | Rayons crépusculaires | runtime | `veils.js` | moyenne, vr | voiles additifs alignés sur le soleil (1 appel), planètes avec `shafts` ; ils ne sont pas masqués par la géométrie |
 | Nuages volumétriques | runtime amorti / précalculé | `clouds.js` | haute, ultra / autres | lancer de rayons dans un bruit 3D vers un panorama : recalculé par 48 bandes puis fondu (haute, ultra), une seule fois (autres) |
 | Dôme céleste | runtime | `dome.js` | tous | 1 appel, dessiné après les opaques ; disque solaire HDR avec assombrissement centre-bord |
@@ -42,7 +42,7 @@ harmoniques sphériques, image d'environnement, couleur de l'eau. `js/gfx/atmosp
 | Éclairs | runtime | `storm.js` | tous | Marlowai seulement ; deux impulsions au plus ; pas de hausse de lumière globale en VR |
 | Système de vent | runtime | `G.uWind` | tous | direction et force par planète, rafales |
 | Poussière, brume | runtime | `weather.js`, `veils.js` | tous (nappes : sauf basse) | |
-| Ondulation thermique | non fait ici | `atmosphere.heat` | | distorsion plein écran : demandée à PIPE, interdite en VR |
+| Ondulation thermique | non fait ici | `atmosphere.heat` | | distorsion plein écran : demandée à PIPE, pas encore faite ; inconfortable en VR |
 | Océan FFT | précalculé | `ocean.js` | tous | spectre de Phillips, FFT inverse au premier usage, 32 images en boucle de 9 s ; animé en haute et ultra, deux couches défilantes ailleurs |
 | Vagues de Gerstner | runtime | `water.js` | moyenne et vr (2), haute et ultra (4) | Marlowai seulement ; ailleurs la surface est plane avec des normales |
 | Caustiques | équivalent | `water.js` | tous sauf basse | motif animé ajouté depuis la surface, pas de projection réelle sur le fond |
@@ -86,12 +86,10 @@ harmoniques sphériques, image d'environnement, couleur de l'eau. `js/gfx/atmosp
 - `clouds.js` : `cloudShadowTexture` (R = transmission). `mix(1.0, texture2D(t, pos.xz * G.uCloudShadow.z + G.uCloudShadow.xy).r, G.uCloudShadow.w)`.
 - `ibl.js` : `reflections.at(pos)` (texture PMREM pour `material.envMap`), `uSkyCube` (cube HDR avec mips).
 - `noise.js` : `noiseTexture()` (tuile 256, R fbm, G cellules, B haute fréquence, A crêtes).
-- `water.js` : `waterRipple(x, z, force)`. `sky.js` : `sunScreen(camera, vec3)`, `prepareSky`.
+- `water.js` : `waterRipple(x, z, force)`. `sky.js` : `prepareSky`, déclenché par `scene.onBeforeRender(renderer)` (appelé par `prepareGpu` avant la compilation).
 
 ## Demandes d'intégration
 
-- **PIPE**, rayons divins : `import { sunScreen } from './world/sky.js'; sunScreen(camera, v)` donne le centre (uv) et la force. À multiplier par `G.uSunColor`.
-- **PIPE**, étalonnage : lire `track.theme.grade` = `{ ev, temp, tint, contrast, saturation, shadows, highlights }`.
 - **PIPE**, ondulation thermique hors VR : force `track.theme.atmosphere.heat` (0..1), à limiter à la zone de l'horizon.
 - **PIPE** : `scene.onBeforeRender` est réservé à SKY (cartes du ciel) ; ne pas l'écraser. Les mesures de `renderer.info` incluent une bande de nuages par image en haute et ultra.
 - **MAT** : lire `cloudShadowTexture` comme ci-dessus ; ne pas remplacer `#include <opaque_fragment>` sans le garder (le brouillard y est greffé).
@@ -108,3 +106,12 @@ harmoniques sphériques, image d'environnement, couleur de l'eau. `js/gfx/atmosp
 - Dans un tunnel, l'extérieur lointain garde sa brume mais perd celle des 260 premiers mètres.
 - Les changements d'heure par l'adresse modifient la direction du soleil : l'éclairage précalculé doit alors être ignoré.
 - Vérifié en rendu logiciel uniquement : aucune mesure de fréquence d'images, aucun essai sur casque ou téléphone.
+
+## Vérifications
+
+Captures `tools/shot.mjs` en course, tone mapping AgX et `theme.grade` actifs, avant fusion de MAT, GEO, VFX et BAKE : les 16 circuits en haute, puis
+Oumzara, Marlowai, Orokhal et Elorun en basse, moyenne, vr (`--tier vr`, à l'écran, sans session WebXR) et ultra. Aucune erreur de shader ni de console.
+
+Déjà fait dans `js/main.js` : appel de `scene.onBeforeRender(renderer)` avant `renderer.compile` ; `renderOrder` du ciel laissé au dôme.
+
+Coût propre au ciel, à l'eau et à la météo : 8 appels environ au plus ; triangles au plus : relief 12 000, océan 22 000 (haute), mer de nuages 18 000.
