@@ -182,6 +182,7 @@ async function buildWorld(id) {
   scene.add(track.build());
   await progress(0.4, 'Relief et décor');
   env = new Environment(scene, track, { density: T.density }).build();
+  bake.checkTerrain(env); // prévient en console si le précalcul date d'un autre relief
   await progress(0.65, 'Pièges et pillards');
   raiders = new Raiders(scene, track, effects, audio).build();
   hazards = new Hazards(scene, track, effects, audio).build();

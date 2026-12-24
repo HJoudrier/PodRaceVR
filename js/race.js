@@ -8,6 +8,7 @@ import { InputBuffer } from './feel/buffer.js';
 import { haptics } from './feel/haptics.js';
 import { shakeScale } from './camera.js';
 import { surfaceAt, roadSurface } from './feel/surface.js';
+import { waterRipple } from './world/water.js';
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -263,6 +264,7 @@ export class Race {
       for (let k = 0; k < 3; k++) this.effects.impactDust(p);
       this.effects.sparks(p, null, 10, 12);
       this.audio.splash(p);
+      waterRipple(p.x, p.z, 1);
     }
     if (racer.isPlayer) {
       haptics.play('fall');
