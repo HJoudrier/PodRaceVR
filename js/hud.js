@@ -2,18 +2,23 @@
 import * as THREE from 'three';
 import { SYSTEMS, SYSTEM_LABELS, SYSTEM_SHORT } from './damage.js';
 import { formatTime, clamp } from './util.js';
+import { T } from './gfx/tier.js';
 
 const $ = (id) => document.getElementById(id);
 
+// Palette commune au HUD de l'écran (css/style.css) et à celui du cockpit
+const COL = { text: '#f3f5f8', muted: '#c3cad4', accent: '#ff8a3d', cool: '#86cdf9', ok: '#62d59a', warn: '#ffc857', bad: '#ff6b57', panel: 'rgba(9,11,15,0.94)', rail: 'rgba(255,255,255,0.16)', line: 'rgba(255,255,255,0.22)' };
+const FONT = 'Inter, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif';
+
 function healthColor(h) {
-  if (h > 60) return '#5fd35a';
-  if (h > 30) return '#f2c14e';
-  return '#e8452c';
+  if (h > 60) return COL.ok;
+  if (h > 30) return COL.warn;
+  return COL.bad;
 }
 
 function repairKeyName(source) {
   if (source === 'xr') return 'X';
-  if (source === 'touch') return '🔧';
+  if (source === 'touch') return 'RÉPARER';
   if (source === 'gamepad') return 'X';
   return 'R';
 }
@@ -67,7 +72,6 @@ export class Hud {
 
   drawMap(ctx, size, race, pad = 14) {
     const t = this.track;
-    ctx.clearRect(0, 0, size, size);
     ctx.lineJoin = 'round';
     ctx.beginPath();
     for (let i = 0; i <= t.N; i += 6) {
@@ -76,14 +80,14 @@ export class Hud {
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.closePath();
-    ctx.strokeStyle = 'rgba(40,20,8,0.85)';
-    ctx.lineWidth = size / 22;
+    ctx.strokeStyle = 'rgba(6,8,11,0.75)';
+    ctx.lineWidth = size / 26;
     ctx.stroke();
-    ctx.strokeStyle = '#f0d29b';
-    ctx.lineWidth = size / 45;
+    ctx.strokeStyle = COL.text;
+    ctx.lineWidth = size / 60;
     ctx.stroke();
-    // canyons en ocre foncé
-    ctx.strokeStyle = '#b5653a';
+    // canyons (zones de tir) en orange
+    ctx.strokeStyle = COL.accent;
     ctx.beginPath();
     let on = false;
     for (let i = 0; i < t.N; i += 6) {
@@ -106,8 +110,8 @@ export class Hud {
     const p = race.player;
     const [x, y] = this.mapXY(p.pos.x, p.pos.z, size, pad);
     ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#d0302a';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = COL.accent;
+    ctx.lineWidth = size / 50;
     ctx.beginPath(); ctx.arc(x, y, size / 32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
 
@@ -140,7 +144,7 @@ export class Hud {
     }
     e.pos.textContent = p.place;
     e.posCount.textContent = '/' + race.racers.length;
-    e.lap.textContent = `TOUR ${race.displayLap(p)}/${race.laps}`;
+    e.lap.textContent = `Tour ${race.displayLap(p)}/${race.laps}`;
     e.time.textContent = formatTime(race.state === 'countdown' ? 0 : p.finished ? p.finishTime : race.time);
     e.lapTime.textContent = 'Tour : ' + formatTime(race.state === 'countdown' ? 0 : (p.finished ? p.lapTimes[p.lapTimes.length - 1] : race.time - p.lapStart));
     e.best.textContent = 'Meilleur : ' + (isFinite(p.bestLap) ? formatTime(p.bestLap) : '--');
@@ -167,7 +171,7 @@ export class Hud {
     }
     const urgent = d.anyProblem() || d.health.hull < 50;
     if (d.repairing) {
-      e.repair.textContent = `🔧 Réparation : ${SYSTEM_LABELS[d.target]}…`;
+      e.repair.textContent = `Réparation : ${SYSTEM_LABELS[d.target]}…`;
       e.repair.className = 'show working';
     } else if (urgent && race.state !== 'countdown') {
       e.repair.textContent = `Maintenez ${repairKeyName(inputSource)} pour réparer : ${SYSTEM_LABELS[d.target]}`;
@@ -179,6 +183,7 @@ export class Hud {
     if (this.mapTimer <= 0) {
       this.mapTimer = 1 / 20;
       const ctx = e.map.getContext('2d');
+      ctx.clearRect(0, 0, e.map.width, e.map.width);
       this.drawMap(ctx, e.map.width, race);
     }
   }
@@ -229,29 +234,32 @@ export class CockpitHud {
     dashAnchor.add(this.dash.mesh);
     dolly.add(this.msg.mesh);
     dolly.add(this.panel.mesh);
+    // rendu HDR : l'écran est une source de lumière, il doit rester blanc après le tone mapping de la passe finale
+    this.dash.mesh.material.color.setScalar(T.post ? 1.8 : 1);
   }
 
   detach() {
     for (const o of [this.dash.mesh, this.msg.mesh, this.panel.mesh]) if (o.parent) o.parent.remove(o);
   }
 
-  message(text, sub = '', dur = 1.5, color = '#ffd36b') {
+  message(text, sub = '', dur = 1.5, color = COL.text) {
     const { ctx, canvas, tex } = this.msg;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 130px "Trebuchet MS", sans-serif';
-    ctx.lineWidth = 14;
-    ctx.strokeStyle = 'rgba(40,15,5,0.9)';
-    ctx.strokeText(text, 512, sub ? 100 : 128);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(6,8,11,0.8)';
+    ctx.font = '800 120px ' + FONT;
+    ctx.lineWidth = 12;
+    ctx.strokeText(text, 512, sub ? 100 : 128, 1000);
     ctx.fillStyle = color;
-    ctx.fillText(text, 512, sub ? 100 : 128);
+    ctx.fillText(text, 512, sub ? 100 : 128, 1000);
     if (sub) {
-      ctx.font = '700 52px "Trebuchet MS", sans-serif';
-      ctx.lineWidth = 8;
-      ctx.strokeText(sub, 512, 205);
-      ctx.fillStyle = '#fff';
-      ctx.fillText(sub, 512, 205);
+      ctx.font = '600 50px ' + FONT;
+      ctx.lineWidth = 9;
+      ctx.strokeText(sub, 512, 205, 1000);
+      ctx.fillStyle = COL.text;
+      ctx.fillText(sub, 512, 205, 1000);
     }
     tex.needsUpdate = true;
     this.msg.mesh.visible = this.vr;
@@ -263,31 +271,31 @@ export class CockpitHud {
   showPanel(title, lines, footer) {
     const { ctx, canvas, tex } = this.panel;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    roundRect(ctx, 8, 8, canvas.width - 16, canvas.height - 16, 40);
-    ctx.fillStyle = 'rgba(48,26,12,0.88)';
+    roundRect(ctx, 4, 4, canvas.width - 8, canvas.height - 8, 32);
+    ctx.fillStyle = COL.panel;
     ctx.fill();
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = '#e8a04a';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = COL.line;
     ctx.stroke();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffd36b';
-    ctx.font = '900 70px "Trebuchet MS", sans-serif';
-    ctx.fillText(title, 512, 95);
-    ctx.font = '600 38px "Trebuchet MS", sans-serif';
     ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = COL.text;
+    ctx.font = '800 64px ' + FONT;
+    ctx.fillText(title, 60, 96, 900);
     lines.forEach((l, i) => {
-      ctx.fillStyle = l.highlight ? '#ffffff' : '#f0d9b5';
-      if (l.highlight) { ctx.fillStyle = 'rgba(255,211,107,0.25)'; ctx.fillRect(40, 132 + i * 50, 944, 46); ctx.fillStyle = '#fff'; }
-      ctx.fillText(l.left, 60, 168 + i * 50);
+      const y = 168 + i * 50;
+      if (l.highlight) { ctx.fillStyle = 'rgba(255,138,61,0.28)'; ctx.fillRect(40, y - 37, 944, 48); }
+      ctx.font = (l.highlight ? '700' : '500') + ' 37px ' + FONT;
+      ctx.fillStyle = l.highlight ? COL.text : COL.muted;
+      ctx.fillText(l.left, 60, y);
       ctx.textAlign = 'right';
-      ctx.fillText(l.right || '', 964, 168 + i * 50);
+      ctx.fillText(l.right || '', 964, y);
       ctx.textAlign = 'left';
     });
     if (footer) {
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#9fe0ff';
-      ctx.font = '700 40px "Trebuchet MS", sans-serif';
-      ctx.fillText(footer, 512, 600);
+      ctx.fillStyle = COL.cool;
+      ctx.font = '600 36px ' + FONT;
+      ctx.fillText(footer, 60, 600, 900);
     }
     tex.needsUpdate = true;
     this.panel.mesh.visible = this.vr;
@@ -307,97 +315,90 @@ export class CockpitHud {
     this.drawDash(race, inputSource);
   }
 
+  // Tableau de bord : systèmes à gauche, vitesse et position au centre, carte à droite. Aucun texte sous 28 px
+  // (environ 0,7 degré vu du siège, le minimum confortable dans un casque autonome).
   drawDash(race, inputSource) {
     const { ctx, canvas, tex } = this.dash;
     const p = race.player;
     const d = p.damage;
-    const W = canvas.width, H = canvas.height;
+    const W = canvas.width, H = canvas.height, cx = 520;
+    const slow = Math.floor(performance.now() / 500) % 2; // clignotement lent (1 Hz)
     ctx.clearRect(0, 0, W, H);
-    roundRect(ctx, 4, 4, W - 8, H - 8, 30);
-    ctx.fillStyle = 'rgba(18,14,10,0.92)';
+    roundRect(ctx, 3, 3, W - 6, H - 6, 26);
+    ctx.fillStyle = COL.panel;
     ctx.fill();
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = '#c98a4a';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = COL.line;
     ctx.stroke();
 
-    // vitesse au centre
-    ctx.textAlign = 'center';
+    const bar = (x, y, w, h, k, color) => {
+      ctx.fillStyle = COL.rail; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = color; ctx.fillRect(x, y, w * clamp(k, 0, 1), h);
+    };
     ctx.textBaseline = 'alphabetic';
-    const kmh = Math.round(Math.abs(p.speed) * 3.6);
-    ctx.fillStyle = p.boost ? '#9fe0ff' : '#ffd36b';
-    ctx.font = '900 118px "Trebuchet MS", sans-serif';
-    ctx.fillText(kmh, 512, 128);
-    ctx.font = '700 28px "Trebuchet MS", sans-serif';
-    ctx.fillStyle = '#e8d2ad';
-    ctx.fillText('KM/H', 512, 160);
-    // barre de surchauffe
-    ctx.fillStyle = '#3a2a1c';
-    ctx.fillRect(382, 176, 260, 14);
-    ctx.fillStyle = d.heat > 75 ? '#ff5533' : '#ff9a3a';
-    ctx.fillRect(382, 176, 260 * clamp(d.heat / 100, 0, 1), 14);
-    ctx.font = '700 20px "Trebuchet MS", sans-serif';
-    ctx.fillStyle = '#c9b08a';
-    ctx.fillText('SURCHAUFFE', 512, 212);
-    // position / tour / temps
-    ctx.font = '900 62px "Trebuchet MS", sans-serif';
-    ctx.fillStyle = '#fff';
-    ctx.fillText(`${p.place}/${race.racers.length}`, 512, 282);
-    ctx.font = '700 30px "Trebuchet MS", sans-serif';
-    ctx.fillStyle = '#e8d2ad';
-    ctx.fillText(`TOUR ${race.displayLap(p)}/${race.laps}`, 512, 322);
-    ctx.fillText(formatTime(p.finished ? p.finishTime : Math.max(0, race.time)), 512, 358);
+    ctx.textAlign = 'center';
+    if (p.wrongWayTime > 1.2) {
+      ctx.fillStyle = COL.bad;
+      ctx.font = '800 50px ' + FONT;
+      ctx.fillText('MAUVAIS', cx, 74);
+      ctx.fillText('SENS', cx, 126);
+    } else {
+      ctx.fillStyle = p.boost ? COL.cool : COL.text;
+      ctx.font = '800 132px ' + FONT;
+      ctx.fillText(Math.round(Math.abs(p.speed) * 3.6), cx, 126, 290);
+    }
+    ctx.font = '600 28px ' + FONT;
+    ctx.fillStyle = COL.muted;
+    ctx.fillText('km/h', cx, 162);
+    bar(cx - 130, 180, 260, 12, d.heat / 100, d.heat > 75 ? COL.bad : COL.accent);
+    ctx.fillStyle = d.heat > 75 ? COL.bad : COL.muted;
+    ctx.fillText(d.heat > 75 ? 'Surchauffe !' : 'Surchauffe', cx, 224);
+    ctx.font = '800 66px ' + FONT;
+    ctx.fillStyle = COL.text;
+    ctx.fillText(`${p.place}/${race.racers.length}`, cx, 296);
+    ctx.font = '600 32px ' + FONT;
+    ctx.fillText(`Tour ${race.displayLap(p)}/${race.laps}`, cx, 336);
+    ctx.fillText(formatTime(p.finished ? p.finishTime : Math.max(0, race.time)), cx, 374);
 
-    // systèmes à gauche
     ctx.textAlign = 'left';
     SYSTEMS.forEach((k, i) => {
-      const y = 62 + i * 82;
+      const y = 58 + i * 84;
       const h = d.health[k];
       const sel = d.target === k;
       if (sel) {
-        ctx.fillStyle = d.repairing ? 'rgba(120,220,255,0.25)' : 'rgba(255,211,107,0.18)';
-        ctx.fillRect(18, y - 34, 320, 70);
+        ctx.fillStyle = d.repairing ? 'rgba(134,205,249,0.26)' : 'rgba(255,255,255,0.1)';
+        roundRect(ctx, 16, y - 38, 338, 76, 12);
+        ctx.fill();
       }
-      ctx.font = '700 28px "Trebuchet MS", sans-serif';
-      ctx.fillStyle = sel ? '#fff' : '#d9c3a0';
-      ctx.fillText((sel ? '▶ ' : '') + SYSTEM_SHORT[k], 28, y - 4);
-      ctx.fillStyle = '#3a2a1c';
-      ctx.fillRect(28, y + 6, 220, 18);
-      ctx.fillStyle = healthColor(h);
-      ctx.fillRect(28, y + 6, 220 * h / 100, 18);
-      let st = Math.round(h) + '%';
       const crit = d.fire[k] || (k === 'steering' && d.jam !== 0);
-      if (d.fire[k]) st = 'FEU';
-      else if (k === 'steering' && d.jam !== 0) st = 'BLOQ';
-      ctx.fillStyle = crit ? (Math.floor(performance.now() / 250) % 2 ? '#ff4422' : '#ffd36b') : '#e8d2ad';
-      ctx.font = '700 26px "Trebuchet MS", sans-serif';
-      ctx.fillText(st, 258, y + 23);
+      ctx.font = (sel ? '700' : '600') + ' 30px ' + FONT;
+      ctx.fillStyle = sel ? COL.text : COL.muted;
+      ctx.fillText(SYSTEM_SHORT[k], 32, y - 4);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = crit ? (slow ? COL.bad : COL.warn) : h < 30 ? COL.bad : COL.text;
+      ctx.fillText(d.fire[k] ? 'FEU' : crit ? 'BLOQUÉE' : h <= 0 ? 'HS' : Math.round(h) + ' %', 338, y - 4);
+      ctx.textAlign = 'left';
+      bar(32, y + 10, 306, 12, h / 100, healthColor(h));
     });
 
-    // carte à droite
     const ms = 310;
     ctx.save();
-    ctx.translate(W - ms - 30, (H - ms) / 2);
-    this.hud.drawMap(ctx, ms, race, 10);
+    ctx.translate(W - ms - 24, 34);
+    this.hud.drawMap(ctx, ms, race, 14);
     ctx.restore();
 
-    // bandeau d'alerte / réparation en bas
     ctx.textAlign = 'center';
-    ctx.font = '800 30px "Trebuchet MS", sans-serif';
-    const by = H - 26;
+    ctx.font = '700 32px ' + FONT;
+    const by = H - 24;
     if (this.alertTimer > 0) {
-      ctx.fillStyle = Math.floor(performance.now() / 200) % 2 ? '#ff4422' : '#ffd36b';
-      ctx.fillText(this.alertText, 512, by);
+      ctx.fillStyle = slow ? COL.bad : COL.warn;
+      ctx.fillText(this.alertText, W / 2, by, W - 60);
     } else if (d.repairing) {
-      ctx.fillStyle = '#9fe0ff';
-      ctx.fillText('🔧 RÉPARATION : ' + SYSTEM_LABELS[d.target].toUpperCase(), 512, by);
+      ctx.fillStyle = COL.cool;
+      ctx.fillText('Réparation : ' + SYSTEM_LABELS[d.target].toLowerCase(), W / 2, by, W - 60);
     } else if (d.anyProblem()) {
-      ctx.fillStyle = '#ffb36b';
-      ctx.fillText(`Maintenez ${repairKeyName(inputSource)} : réparer ${SYSTEM_LABELS[d.target].toLowerCase()}`, 512, by);
-    }
-    if (p.wrongWayTime > 1.2) {
-      ctx.fillStyle = '#ff4422';
-      ctx.font = '900 44px "Trebuchet MS", sans-serif';
-      ctx.fillText('MAUVAIS SENS', 512, 60);
+      ctx.fillStyle = COL.warn;
+      ctx.fillText(`Maintenez ${repairKeyName(inputSource)} : réparer ${SYSTEM_LABELS[d.target].toLowerCase()}`, W / 2, by, W - 60);
     }
     tex.needsUpdate = true;
   }

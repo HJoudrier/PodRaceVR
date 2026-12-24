@@ -10,6 +10,7 @@ export const SYSTEM_LABELS = {
 };
 export const SYSTEM_SHORT = { engineL: 'MOT G', engineR: 'MOT D', steering: 'DIR', hull: 'COQUE' };
 
+const ENGINES = ['engineL', 'engineR'];
 const REPAIR_RATE = { engineL: 13, engineR: 13, steering: 15, hull: 9 };
 
 export class DamageSystem {
@@ -31,26 +32,28 @@ export class DamageSystem {
     this.lastHitTime = -10;
   }
 
-  // Coefficients appliqués à la physique.
+  // Rendement d'un réacteur (0..1).
+  engineFactor(k) {
+    const h = this.health[k];
+    const e = h <= 0 ? 0.12 : 0.3 + 0.7 * (h / 100);
+    return this.fire[k] ? e * 0.65 : e;
+  }
+
+  // Objet réutilisé d'un appel à l'autre (appelé plusieurs fois par sous-pas de physique).
   factors() {
     const h = this.health;
-    const eng = (k) => {
-      let e = h[k] <= 0 ? 0.12 : 0.3 + 0.7 * (h[k] / 100);
-      if (this.fire[k]) e *= 0.65;
-      return e;
-    };
-    const eL = eng('engineL'), eR = eng('engineR');
+    const eL = this.engineFactor('engineL'), eR = this.engineFactor('engineR');
     const avg = (eL + eR) / 2;
     const hullF = 0.9 + 0.1 * (h.hull / 100);
-    return {
-      eL, eR,
-      thrust: avg,
-      topSpeed: (0.5 + 0.5 * avg) * hullF,
-      steer: 0.35 + 0.65 * (h.steering / 100),
-      steerBias: this.jam * 0.38,
-      imbalance: eL - eR,     // >0 : moteur gauche plus fort -> le glisseur tire à droite
-      canBoost: h.engineL > 25 && h.engineR > 25 && !this.fire.engineL && !this.fire.engineR,
-    };
+    const o = this._f || (this._f = {});
+    o.eL = eL; o.eR = eR;
+    o.thrust = avg;
+    o.topSpeed = (0.5 + 0.5 * avg) * hullF;
+    o.steer = 0.35 + 0.65 * (h.steering / 100);
+    o.steerBias = this.jam * 0.38;
+    o.imbalance = eL - eR;     // >0 : moteur gauche plus fort -> le glisseur tire à droite
+    o.canBoost = h.engineL > 25 && h.engineR > 25 && !this.fire.engineL && !this.fire.engineR;
+    return o;
   }
 
   emit(type, system, text) {
@@ -137,7 +140,7 @@ export class DamageSystem {
   update(dt, repairInput, autoTarget, boosting) {
     const h = this.health;
     // incendies : le moteur se consume tant qu'il n'est pas éteint
-    for (const k of ['engineL', 'engineR']) {
+    for (const k of ENGINES) {
       if (this.fire[k]) {
         h[k] = clamp(h[k] - 3.2 * dt, 0, 100);
         h.hull = clamp(h.hull - 0.6 * dt, 0, 100);
@@ -155,7 +158,7 @@ export class DamageSystem {
     }
     // avaries liées à l'état des systèmes
     const rate = this.breakdownRate;
-    for (const k of ['engineL', 'engineR']) {
+    for (const k of ENGINES) {
       const p = Math.max(0, (55 - h[k]) / 55) * 0.1 * rate;
       if (!this.fire[k] && Math.random() < p * dt) this.triggerBreakdown(k);
     }
@@ -192,7 +195,8 @@ export class DamageSystem {
         this._lastDone = null;
       }
     } else {
-      this.repairHold = 0;
+      // réparation interrompue (boost, frein) : l'avancement s'efface en douceur au lieu de repartir de zéro
+      this.repairHold = Math.max(0, this.repairHold - dt * 1.5);
       if (autoTarget && !this.needsRepair(this.target)) {
         const u = this.mostUrgent();
         if (u) this.target = u;
