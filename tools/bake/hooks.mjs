@@ -5,7 +5,7 @@ const LIB = new URL('../../lib/', import.meta.url).href;
 registerHooks({
   resolve(spec, ctx, next) {
     if (spec === 'three') return { url: LIB + 'three.module.min.js', format: 'module', shortCircuit: true };
-    if (spec.startsWith('three/addons/')) return { url: LIB + spec.split('/').pop(), format: 'module', shortCircuit: true };
+    if (spec.startsWith('three/addons/')) return { url: LIB + spec.slice('three/addons/'.length), format: 'module', shortCircuit: true };
     return next(spec, ctx);
   },
 });
