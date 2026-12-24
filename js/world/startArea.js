@@ -116,6 +116,7 @@ export function buildStartArea(env) {
       for (let q = 0; q < 4; q++) cloth(g, [16, 22.9, -LS / 2 + q * 13 + 12.9], [0, 0, -12.8], [-16, -2.6, 0], 4, 6, S.awnings[(k + q) % 2], q * 0.21 + k, 0.22, 0xf4efe4);
       for (let q = 0; q < 9; q++) cloth(g, [-0.55, 4.9, -LS / 2 + 1 + q * 5.6], [0, 0, 5.1], [0, -2, 0], 4, 3, S.awnings[q % 2], q * 0.37, 0.25, S.a);
     });
+    put(glow, lat, y0 - 3, 0, 0, (g) => { for (let q = 0; q < 8; q++) g.color(lit).at(xf(4 + (q % 2) * 6, 20.15 + (q % 2) * 0.98, (q - 3.5) * 6.4), (z) => z.box(0.3, 0.14, 2.2)); }); // rampes sous le toit
     for (let r = 0; r < rows; r++) for (let q = 0; q < 42; q++) {
       const z = (q - 20.5) * 1.22 + (rnd() - 0.5) * 0.5; if (Math.abs(((z + 6.5 + 65) % 13) - 6.5) < 0.9 || rnd() > 0.74) { rnd(); continue; }
       man(lat + 1.05 + r * 1.75 + rnd() * 0.3, y0 + 2.35 + r * 0.95, z, -Math.PI / 2, 0.35 + rnd() * 0.9);
@@ -214,9 +215,9 @@ export function buildStartArea(env) {
 // Spectateurs : silhouettes de 34 triangles, sautillement et bras levés dans le vertex shader.
 function buildCrowd(env, list, colors) {
   const g = new Geo();
-  g.color(0xffffff).lathe([[0.16, 0], [0.2, 0.55], [0.25, 0.78], [0.23, 1.28], [0.08, 1.42]], 5, { crease: 0.3 });
+  g.color(0x8a8078).lathe([[0.2, 0], [0.19, 0.72]], 4).color(0xffffff).at(xf(0, 0, 0, 0, 0, 0, [1.25, 1, 0.8]), (q) => q.lathe([[0.2, 0.68], [0.25, 1.3], [0.07, 1.46]], 4, { crease: 0.2 }));
   const body = g.count;
-  g.at(xf(0, 1.42, 0), (q) => q.lathe([[0.05, 0], [0.125, 0.13], [0, 0.28]], 5, { crease: -1 }));
+  g.at(xf(0, 1.42, 0), (q) => q.lathe([[0.07, 0], [0.15, 0.15], [0, 0.33]], 5, { crease: -1 }));
   const head = g.count;
   for (const s of [-1, 1]) { const a = g.v(s * 0.2, 1.32, 0.06, 0, 0, 1), b = g.v(s * 0.2, 1.18, -0.06, 0, 0, 1), c = g.v(s * 0.46, 1.62, 0.1, 0, 0, 1); g.tri(a, b, c).tri(a, c, b); }
   const geo = g.build({ uv: false }), part = new Float32Array(geo.attributes.position.count);
@@ -229,7 +230,7 @@ function buildCrowd(env, list, colors) {
     sh.uniforms.uTime = G.uTime;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aPart; attribute vec2 aFan; uniform float uTime;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nif (aPart > 0.5) vColor.rgb = mix(vec3(0.42, 0.23, 0.14), vec3(0.09, 0.045, 0.03), step(0.5, fract(aFan.x * 7.0)));')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nif (aPart > 0.5) vColor.rgb = mix(vec3(0.56, 0.34, 0.22), vec3(0.16, 0.08, 0.05), fract(aFan.x * 7.0));')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         { float w = uTime * (5.0 + 3.0 * fract(aFan.x * 3.7)) + aFan.x * 40.0, j = max(0.0, sin(w)) * aFan.y;
           float up = smoothstep(0.2, 0.9, sin(uTime * 0.8 + aFan.x * 19.0) * 0.5 + 0.5) * aFan.y;
@@ -241,7 +242,7 @@ function buildCrowd(env, list, colors) {
   pick.forEach(([x, y, z, ry, exc], k) => {
     const s = 0.92 + rnd() * 0.2;
     m.setMatrixAt(k, M.copy(xf(x, y, z, 0, ry + (rnd() - 0.5) * 0.6, 0, s)));
-    m.setColorAt(k, c.set(colors[Math.floor(rnd() * colors.length)]).multiplyScalar(0.55 + rnd() * 0.5));
+    m.setColorAt(k, c.set(colors[Math.floor(rnd() * colors.length)]).multiplyScalar(0.7 + rnd() * 0.5));
     fan[2 * k] = rnd(); fan[2 * k + 1] = exc;
     bake.sample(x, y + 1, z, o); gi[4 * k] = o.r; gi[4 * k + 1] = o.g; gi[4 * k + 2] = o.b; gi[4 * k + 3] = o.sun;
   });

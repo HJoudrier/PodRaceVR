@@ -6,7 +6,7 @@ import { G } from '../shared.js';
 import { T } from '../tier.js';
 
 // Champs du contrat que seul js/gfx/materials/index.js comprend : three avertit s'il les reçoit directement.
-const CONTRACT = ['layer', 'layers', 'uvScale', 'mapping', 'lightmap', 'instanceGI', 'probe', 'foliage', 'wear', 'dirt', 'emissiveK', 'clearcoat', 'anisotropy', 'sheen', 'iridescence'];
+const CONTRACT = ['layer', 'layer2', 'blend', 'uvScale', 'mapping', 'lightmap', 'instanceGI', 'probe', 'foliage', 'translucency', 'wear', 'dirt', 'emissiveK', 'clearcoat', 'anisotropy', 'sheen', 'iridescence'];
 let pbr = null;
 // Vrai dès que toon() est devenu un raccourci vers pbr (lot MAT fusionné).
 export function hasPBR() {
@@ -82,16 +82,19 @@ export const LOD_GROW = 0.62;
 // Normales de feuillage : les cartes portent des normales « sphériques », il ne faut pas les retourner au verso.
 export function foliageMaterial(tex, { lod = null, card = false, sway = 1, ...extra } = {}) {
   const m = geoMat({
-    map: tex, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, foliage: true, instanceGI: true, roughness: 0.75, ...extra,
+    map: tex, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, foliage: true, instanceGI: true, roughness: 0.95, ...extra,
   });
   m.alphaToCoverage = T.msaa > 0;
   foliageVertex(m, { lod, card, sway });
-  if (!hasPBR()) {
-    chain(m, 'geoNrm', (sh) => {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;');
-    });
-  }
-  return m;
+  return leafSurface(m);
+}
+// Surface de feuillage : normales non retournées, et pas de lustre rasant (l'auto-ombrage des feuilles l'éteint : à contre-jour
+// il blanchirait tout le houppier).
+export function leafSurface(m) {
+  return chain(m, 'geoLeaf', (sh) => {
+    if (!hasPBR()) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularF90 = 0.1;');
+  });
 }
 
 // Tissu tendu ou bannière : aWind = (phase, amplitude 0..1 croissant vers le bord libre, -).

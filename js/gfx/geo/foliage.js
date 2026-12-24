@@ -119,7 +119,7 @@ function draw(S) {
     for (let k = 0; k < n; k++) {
       const f = k / n, x = C * (0.5 + (rnd() - 0.5) * spread * 0.62), H = C * (h0 + rnd() * (h1 - h0)), b = (x / C - 0.5) * C * 0.75 + (rnd() - 0.5) * C * 0.2;
       const grd = g.createLinearGradient(0, C, 0, C - H);
-      grd.addColorStop(0, tone(base * 0.62, hue)); grd.addColorStop(1, tone(base + 0.4 + 0.12 * f, hue + rnd() * 0.3));
+      grd.addColorStop(0, tone(base * 0.8, hue)); grd.addColorStop(1, tone(base + 0.4 + 0.12 * f, hue + rnd() * 0.3));
       g.fillStyle = grd;
       const w = C * wid * (0.7 + rnd() * 0.6);
       g.beginPath(); g.moveTo(x - w, C); g.quadraticCurveTo(x - w + b * 0.25, C - H * 0.6, x + b, C - H); g.quadraticCurveTo(x + w + b * 0.25, C - H * 0.55, x + w, C); g.fill();

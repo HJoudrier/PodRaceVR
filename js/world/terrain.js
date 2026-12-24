@@ -169,9 +169,9 @@ function tessellate(env, relief) {
     const wx = ox + mx * cell, wz = oz + my * cell;
     let D = relief.farDistance(wx, wz) - L * 0.6;
     if (D < 420) { env.grid.nearest(wx, wz, 300, nn); D = (nn.i < 0 ? Math.max(300, D) : nn.d) - L * 0.45; }
-    const want = 7 + Math.max(0, D - 45) * 0.105;
+    const want = 8 + Math.max(0, D - 45) * 0.13;
     if (L <= want) return;
-    if (L > want * 3.2 || Math.abs(H(mx, my) - (H(ax, ay) + H(bx, by)) / 2) > 0.07 + Math.max(0, D) * 0.0011) {
+    if (L > want * 3.2 || Math.abs(H(mx, my) - (H(ax, ay) + H(bx, by)) / 2) > 0.1 + Math.max(0, D) * 0.0019) {
       activate(mx, my);
       refine(cx, cy, ax, ay, mx, my); refine(bx, by, cx, cy, mx, my);
     }
@@ -193,10 +193,10 @@ function tessellate(env, relief) {
 export function buildTerrain(env) {
   const th = env.theme, B = env.biome;
   env.terrainTiles = [];
-  const mat = geoMat({ vertexColors: true, layer: B.layers[0], layers: B.layers, mapping: 'world', uvScale: 7, roughness: 0.96, lightmap: !!bake.terrainUV });
+  const mat = geoMat({ vertexColors: true, layer: B.layers[0], layer2: B.layers[1], blend: 'attribute', mapping: 'world', roughness: 0.96, emissiveK: 0.35, lightmap: !!bake.terrainUV });
   if (env.elevated) { // ville ou mer lointaine sous une piste suspendue
     const g = new THREE.PlaneGeometry(WORLD, WORLD, 32, 32);
-    g.rotateX(-Math.PI / 2); g.translate(env.center.x, env.elevated.floorY, env.center.z);
+    g.rotateX(-Math.PI / 2); g.setAttribute('aBlend', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1)); g.translate(env.center.x, env.elevated.floorY, env.center.z);
     const p = g.attributes.position, C = new Float32Array(p.count * 3), a = new THREE.Color(th.ground.dark), b = new THREE.Color(th.ground.light), c = new THREE.Color();
     for (let i = 0; i < p.count; i++) c.copy(a).lerp(b, 0.5 + 0.5 * vnoise2(p.getX(i) * 0.004, p.getZ(i) * 0.004)).toArray(C, 3 * i);
     g.setAttribute('color', new THREE.BufferAttribute(C, 3));
@@ -219,9 +219,14 @@ export function buildTerrain(env) {
     const dx = P[3 * b] - P[3 * a], dy = P[3 * b + 1] - P[3 * a + 1], dz = P[3 * b + 2] - P[3 * a + 2], l = Math.hypot(dx, dy, dz) || 1;
     cav[a] += (dx * nrm[3 * a] + dy * nrm[3 * a + 1] + dz * nrm[3 * a + 2]) / l; cnt[a]++;
   }
-  const col = new Uint16Array(4 * n), lay = new Uint8Array(4 * n), lm = bake.terrainUV ? new Float32Array(2 * n) : null, uv = { x: 0, y: 0 };
+  const col = new Uint16Array(4 * n), lay = new Uint8Array(n), lm = bake.terrainUV ? new Float32Array(2 * n) : null, uv = { x: 0, y: 0 };
   const base = new THREE.Color(th.ground.base), dark = new THREE.Color(th.ground.dark), light = new THREE.Color(th.ground.light), sh = new THREE.Color(th.shoulder);
+  if (B.ground) { // sol accordé à la couverture végétale qui le recouvre près de la piste
+    const m = new THREE.Color(0, 0, 0); for (const t of B.ground.tint) m.add(new THREE.Color(t)); m.multiplyScalar(0.85 / B.ground.tint.length);
+    const k = Math.min(0.6, B.ground.density * 0.6); for (const q of [base, dark, light]) q.lerp(m, k);
+  }
   const rock = new THREE.Color(th.strata[0]).lerp(new THREE.Color(th.strata[1]), 0.5), c = new THREE.Color();
+  const soft = /mud|clay|grass/.test(B.layers[1]) ? B.layers[1] : null; // couche meuble ou végétale ; sinon rocheuse
   const wl = env.waterLevel, veg = !!B.ground && !/sand|salt|snow|lava/i.test(B.layers[0] + B.relief);
   for (let i = 0; i < n; i++) {
     const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2], up = nrm[3 * i + 1];
@@ -239,16 +244,15 @@ export function buildTerrain(env) {
     }
     c.lerp(rock, wr * 0.75).multiplyScalar(1 - 0.32 * Math.max(0, hol) + 0.12 * Math.max(0, -hol));
     wv *= 1 - wr; wd *= (1 - wr) * (1 - wv * 0.5);
-    const wb = Math.max(0, 1 - wr - wv - wd), s = 255 / (wb + wr + wv + wd);
-    lay[4 * i] = wb * s; lay[4 * i + 1] = wr * s; lay[4 * i + 2] = wv * s; lay[4 * i + 3] = wd * s;
+    lay[i] = 255 * clamp(soft === 'grass' ? wv : soft ? Math.max(wr * 0.7, wd, 0.75 * smoothstep(0.3, 0.6, patch)) : Math.max(wr, 0.8 * smoothstep(0.2, 0.6, patch)), 0, 1);
     col[4 * i] = Math.min(65535, c.r * 65535); col[4 * i + 1] = Math.min(65535, c.g * 65535); col[4 * i + 2] = Math.min(65535, c.b * 65535); col[4 * i + 3] = 65535;
     if (lm) { bake.terrainUV(x, z, uv); lm[2 * i] = uv.x; lm[2 * i + 1] = uv.y; }
   }
-  // dalles éliminables : 576 m près de la piste, 2304 m au loin
+  // dalles éliminables : 1152 m près de la piste, 4608 m au loin
   const tiles = new Map(), x0 = env.center.x - WORLD / 2, z0 = env.center.z - WORLD / 2;
   for (let t = 0; t < nt; t++) {
     const a = idx[3 * t], b = idx[3 * t + 1], q = idx[3 * t + 2], x = (P[3 * a] + P[3 * b] + P[3 * q]) / 3 - x0, z = (P[3 * a + 2] + P[3 * b + 2] + P[3 * q + 2]) / 3 - z0;
-    const far = R.farDistance(x + x0, z + z0) > 620, s = far ? 2304 : 576, k = (far ? 1e6 : 0) + Math.floor(z / s) * 1000 + Math.floor(x / s);
+    const far = R.farDistance(x + x0, z + z0) > 620, s = far ? 4608 : 1152, k = (far ? 1e6 : 0) + Math.floor(z / s) * 1000 + Math.floor(x / s);
     let l = tiles.get(k); if (!l) tiles.set(k, l = []); l.push(t);
   }
   const map = new Int32Array(n).fill(-1);
@@ -259,7 +263,8 @@ export function buildTerrain(env) {
     const m = vs.length, p = new Float32Array(3 * m), nn = new Int8Array(4 * m), cc = new Uint16Array(4 * m), ll = new Uint8Array(4 * m), lu = lm ? new Float32Array(2 * m) : null;
     vs.forEach((v, i) => {
       for (let e = 0; e < 3; e++) { p[3 * i + e] = P[3 * v + e]; nn[4 * i + e] = Math.round(nrm[3 * v + e] * 127); }
-      for (let e = 0; e < 4; e++) { cc[4 * i + e] = col[4 * v + e]; ll[4 * i + e] = lay[4 * v + e]; }
+      for (let e = 0; e < 4; e++) { cc[4 * i + e] = col[4 * v + e]; }
+      ll[4 * i] = lay[v];
       if (lu) { lu[2 * i] = lm[2 * v]; lu[2 * i + 1] = lm[2 * v + 1]; }
       map[v] = -1;
     });
@@ -267,7 +272,7 @@ export function buildTerrain(env) {
     g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nn, 4, true));
     g.setAttribute('color', new THREE.BufferAttribute(cc, 4, true));
-    g.setAttribute('aLayer', new THREE.BufferAttribute(ll, 4, true)); // poids des quatre couches de sol
+    g.setAttribute('aBlend', new THREE.BufferAttribute(ll, 4, true)); // x : part de la seconde couche de sol (4 octets : alignement GPU)
     if (lu) g.setAttribute('lmuv', new THREE.BufferAttribute(lu, 2));
     g.setIndex(new THREE.BufferAttribute(I, 1));
     g.computeBoundingSphere(); g.computeBoundingBox();

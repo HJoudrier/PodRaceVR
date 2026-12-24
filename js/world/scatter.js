@@ -135,13 +135,15 @@ export function placeProps(env) {
       S.n++;
       if (!P.small && def.kind !== 'cloud') space.add(x, z, footR);
     }
-    out.push(S);
+    if (S.n) out.push(S);
   }
   return out;
 }
 
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _c = new THREE.Color();
 const _gi = { r: 0, g: 0, b: 0, sun: 1 };
+
+const AXES = ['x', 'y', 'z', 'yaw', 'rx', 'rz', 'sx', 'sy', 'sz', 'u'];
 
 function makeContext(env) {
   const cache = new Map();
@@ -183,7 +185,16 @@ function addPlaced(env, ctx, field, S, count) {
 export function buildProps(env) {
   const ctx = makeContext(env);
   env.props = new InstanceField(env.group, env.theme.fogFar);
-  for (const S of placeProps(env)) addPlaced(env, ctx, env.props, S, Math.max(1, Math.round(S.n * env.density)));
+  // les entrées d'un même type partagent modèles, listes d'instances et lignes d'imposteur
+  const groups = new Map();
+  for (const S of placeProps(env)) {
+    const n = Math.max(1, Math.round(S.n * env.density)), key = S.type + (S.P.small ? ':petit:' : ':') + (S.P.colors || '');
+    let g = groups.get(key);
+    if (!g) groups.set(key, g = { P: S.P, def: S.def, n: 0 });
+    for (const k of AXES) g[k] = (g[k] || []).concat(S[k].slice(0, n));
+    g.n += n;
+  }
+  for (const g of groups.values()) addPlaced(env, ctx, env.props, g, g.n);
   env.props.finalize();
   env.visibility = buildVisibility(env, env.props.list);
   env.cover = T.grass > 0 && !env.elevated && (env.biome.ground || env.biome.pebbles) ? new GroundCover(env, ctx) : null;
@@ -208,7 +219,9 @@ export function showcase(env, type) {
 // Appelé à chaque image : élimination, niveaux de détail, couverture au sol autour de la caméra.
 export function updateProps(env, camera, camPos, dt) {
   if (!env.props) return;
-  const vis = env.visibility, off = vis ? vis.at(camPos.x, camPos.z) : -1;
+  const vis = env.visibility;
+  if (vis) vis.step(camPos.x, camPos.z, 1.5);
+  const off = vis ? vis.at(camPos.x, camPos.z) : -1;
   env.props.update(camera, camPos, T.xr, off >= 0 ? vis.bits : null, off);
   if (vis && off >= 0) vis.applyTiles(off); else if (vis) vis.showTiles();
   if (env.cover) env.cover.update(camera, camPos);

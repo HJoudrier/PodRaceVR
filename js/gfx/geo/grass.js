@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { G } from '../shared.js';
 import { T } from '../tier.js';
 import { bake } from '../bake.js';
-import { geoMat, chain, hasPBR, INSTANCE_GLSL } from './mat.js';
+import { geoMat, chain, leafSurface, INSTANCE_GLSL } from './mat.js';
 import { cell } from './foliage.js';
 import { Geo } from './builder.js';
 import { vnoise2 } from './noise.js';
@@ -17,9 +17,9 @@ const SLOTS = BACK + AHEAD + 1;
 
 // Vent, pliage au passage des glisseurs (capsules G.uCaps) et effacement progressif au loin (par la taille).
 function grassMaterial(tex) {
-  const m = geoMat({ map: tex, alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, foliage: true, instanceGI: true, roughness: 0.8 });
+  const m = geoMat({ map: tex, alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, foliage: true, instanceGI: true, roughness: 1, translucency: 0.4 });
   m.alphaToCoverage = T.msaa > 0;
-  return chain(m, 'geoGrass', (sh) => {
+  return chain(leafSurface(m), 'geoGrass', (sh) => {
     sh.uniforms.uTime = G.uTime; sh.uniforms.uWind = G.uWind; sh.uniforms.uCaps = G.uCaps; sh.uniforms.uCapCount = G.uCapCount;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -42,7 +42,6 @@ function grassMaterial(tex) {
           vec3 o = vec3(b.x, -0.35 * dot(b, b), b.y) * h * h * geoS;
           transformed += (o * geoR) / (geoS * geoS);
         }`);
-    if (!hasPBR()) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;');
   });
 }
 function fadeMaterial(base) { // cailloux : même effacement par la taille
@@ -84,7 +83,7 @@ export class GroundCover {
       const g = new Geo();
       for (let q = 0; q < 3; q++) { // trois plans croisés, base assombrie
         const a = (q * Math.PI) / 3 + 0.2, c = Math.cos(a), s = Math.sin(a), i = g.count;
-        for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) g.v(c * x + s * 0.12 * y, y * 1.05 - 0.05, s * x - c * 0.12 * y, s, 0.4, -c, (x + 1) / 2, y, y ? 1.1 : 0.5);
+        for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) g.v(c * x + s * 0.12 * y, y * 1.05 - 0.05, s * x - c * 0.12 * y, s, 0.4, -c, (x + 1) / 2, y, y ? 1.12 : 0.72);
         g.quad(i, i + 1, i + 2, i + 3);
       }
       const l = new Layer(g.build(), ctx.mat('grass', () => grassMaterial(ctx.atlas)), Math.round(200 * k * b.ground.density), b.ground.tint, b.ground.cells);
@@ -93,7 +92,7 @@ export class GroundCover {
     if (b.pebbles) {
       const base = icoSphere(0); // galet anguleux de 20 triangles
       for (let i = 0; i < base.P.length; i++) base.P[i] *= 0.8 + 0.35 * Math.abs(vnoise2(i * 3.7, 2));
-      const l = new Layer(bakeVertexAO(shadeMesh(base, 20), { strength: 0.5, res: 8, curv: true }), fadeMaterial(rockMat({ ...ctx, mat: (key, make) => make() }, b.rockLayer)), Math.round(46 * k * b.pebbles), env.theme.rockColors);
+      const l = new Layer(bakeVertexAO(shadeMesh(base, 20), { strength: 0.5, res: 8, curv: true }), fadeMaterial(rockMat({ ...ctx, mat: (key, make) => make() }, b.rockLayer)), Math.round(30 * k * b.pebbles), env.theme.rockColors);
       l.pebble = true; this.layers.push(l);
     }
     for (const l of this.layers) env.group.add(l.mesh);

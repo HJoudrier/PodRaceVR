@@ -1,5 +1,6 @@
-// Ensembles potentiellement visibles (PVS) par tronçon de piste, calculés une fois au chargement : les falaises et
-// les collines des tunnels masquent une grande partie du décor et du terrain. Rayons lancés dans une carte 2,5D
+// Ensembles potentiellement visibles (PVS) par tronçon de piste : les falaises et les collines des tunnels masquent
+// une grande partie du décor et du terrain. Calcul étalé sur les premières images (budget par image), en partant du
+// tronçon de la caméra ; tant qu'un tronçon n'est pas prêt, rien n'y est éliminé. Rayons lancés dans une carte 2,5D
 // d'occulteurs ; volontairement prudent (occulteurs rétrécis, point de vue surélevé, plusieurs cibles par boîte).
 const CELL = 12, SEG = 10;
 
@@ -44,33 +45,47 @@ export function buildVisibility(env, cells) {
     for (let q = i; q !== j; q = (q + dir + N) % N) { const u = ((t.px[q] - t.px[i]) * dx + (t.pz[q] - t.pz[i]) * dz) / L2; if (Math.hypot(t.px[i] + dx * u - t.px[q], t.pz[i] + dz * u - t.pz[q]) > t.width[q] * 0.95) return -1; }
     return j;
   };
-  let seen = 0;
-  for (let s = 0; s < segs; s++) {
-    const eyes = [];
+  const ready = new Uint8Array(segs);
+  const eyes = [];
+  const compute = (s) => {
+    eyes.length = 0;
     for (const o of [0, SEG >> 1, SEG]) {
       const i = (s * SEG + o) % N;
       if (t.tunnel[i]) { for (const d of [-1, 1]) { const j = portal(i, d); if (j >= 0) eyes.push([t.px[j], t.py[j] + 14, t.pz[j]]); } continue; }
       const l = t.width[i] * 0.45;
       for (const q of [0, -l, l]) eyes.push([t.px[i] + t.rx[i] * q, t.py[i] + 14, t.pz[i] + t.rz[i] * q]);
     }
-    targets.forEach((b, k) => {
+    for (let k = 0; k < targets.length; k++) {
+      const b = targets[k], cx = (b[0] + b[3]) / 2, cz = (b[2] + b[4]) / 2;
       let vis = false;
-      const cx = (b[0] + b[3]) / 2, cz = (b[2] + b[4]) / 2;
-      const pts = [[cx, cz], [b[0], b[2]], [b[3], b[4]], [b[0], b[4]], [b[3], b[2]], [cx, b[2]], [cx, b[4]], [b[0], cz], [b[3], cz]];
       for (const e of eyes) {
-        if (e[0] > b[0] - 30 && e[0] < b[3] + 30 && e[2] > b[2] - 30 && e[2] < b[4] + 30) { vis = true; break; }
-        for (const p of pts) if (clear(e[0], e[1], e[2], p[0], b[1], p[1])) { vis = true; break; }
+        vis = (e[0] > b[0] - 30 && e[0] < b[3] + 30 && e[2] > b[2] - 30 && e[2] < b[4] + 30) || clear(e[0], e[1], e[2], cx, b[1], cz);
+        for (let q = 0; q < 8 && !vis; q++) vis = clear(e[0], e[1], e[2], q < 3 ? b[0] : q < 6 ? b[3] : cx, b[1], q % 3 === 0 ? b[2] : q % 3 === 1 ? b[4] : cz);
         if (vis) break;
       }
-      if (vis) { bits[s * words + (k >> 5)] |= 1 << (k & 31); seen++; }
-    });
-  }
+      if (vis) bits[s * words + (k >> 5)] |= 1 << (k & 31);
+    }
+    ready[s] = 1;
+  };
   const nn = { d: 0, i: -1 };
-  let cur = -2;
+  let cur = -2, todo = segs, next = 0;
   return {
-    bits, ratio: seen / (segs * targets.length || 1),
+    bits,
+    // avance le calcul pendant au plus `ms` millisecondes, tronçons suivants d'abord
+    step(x, z, ms) {
+      if (!todo) return;
+      env.grid.nearest(x, z, 60, nn);
+      if (nn.i >= 0) next = Math.floor(nn.i / SEG);
+      const end = performance.now() + ms;
+      do { while (ready[next % segs]) next++; compute(next % segs); todo--; } while (todo && performance.now() < end);
+    },
     // décalage dans `bits` du tronçon de la caméra ; -1 hors de la piste (menu, vue libre) : tout est visible
-    at(x, z) { env.grid.nearest(x, z, 60, nn); return nn.i < 0 || nn.d > t.width[nn.i] / 2 + 8 ? -1 : Math.floor(nn.i / SEG) * words; },
+    at(x, z) {
+      env.grid.nearest(x, z, 60, nn);
+      if (nn.i < 0 || nn.d > t.width[nn.i] / 2 + 8) return -1;
+      const s = Math.floor(nn.i / SEG);
+      return ready[s] ? s * words : -1;
+    },
     applyTiles(off) {
       if (off === cur) return; cur = off;
       for (let k = 0; k < tiles.length; k++) { const j = cells.length + k; tiles[k].visible = !!(bits[off + (j >> 5)] & (1 << (j & 31))); }

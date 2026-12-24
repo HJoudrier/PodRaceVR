@@ -2,7 +2,7 @@
 // atlas commun, au premier rendu. Tous les imposteurs d'un circuit partent ensuite en un seul appel de dessin.
 import * as THREE from 'three';
 import { T } from '../tier.js';
-import { geoMat, chain } from './mat.js';
+import { geoMat, chain, leafSurface } from './mat.js';
 
 export const FRAMES = 8;
 const PAD = 1.06;
@@ -44,6 +44,7 @@ export class ImpostorAtlas {
     mat.alphaToCoverage = T.msaa > 0;
     const rowU = { value: Array.from({ length: 8 }, (_, i) => { const r = this.rows[i]; return r ? new THREE.Vector4(r.hw, r.y0, r.y1, 0) : new THREE.Vector4(); }) };
     const blend = T.lodBias >= 1;
+    leafSurface(mat);
     chain(mat, 'impostor' + (blend ? 'B' : 'D'), (sh) => {
       sh.uniforms.uRows = rowU; sh.uniforms.uRowN = { value: R };
       sh.uniforms.tImpA = { value: this.rt.textures[0] }; sh.uniforms.tImpN = { value: this.rt.textures[1] };
