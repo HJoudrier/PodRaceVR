@@ -1,21 +1,24 @@
 // Scène du précalcul d'un circuit : géométrie du jeu (niveau de détail le plus fin), surfaces (albédo, émission),
 // ciel, soleil, luminaires, et position 3D de chaque texel de la carte d'éclairage.
 import './hooks.mjs';
+import { shBasis } from './integrate.mjs';
 
 const THREE = await import('three'); // après hooks.mjs : un import statique serait résolu trop tôt
 
 const { getTrackDef, TRACKS } = await import('../../js/tracks/index.js');
 const { Track } = await import('../../js/track.js');
 const { Environment } = await import('../../js/environment.js');
-const { buildSky } = await import('../../js/world/sky.js');
 const { buildProps } = await import('../../js/world/scatter.js');
 const { buildStartArea } = await import('../../js/world/startArea.js');
-const { G } = await import('../../js/gfx/shared.js');
+// Ciel physique du jeu (lot SKY) : soleil, radiance directionnelle et harmoniques. Absent : lumière dérivée du thème.
+const sky = await import('../../js/gfx/atmosphere/model.js').catch((e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return null; });
 
 export const trackIds = () => TRACKS.map((t) => t.id);
 const EMISSION = 6;       // radiance d'une strate de `glow` 1 (lave, veines lumineuses, fenêtres)
 const LAVA = 5;           // radiance d'une nappe de lave (x couleur)
 const MAX_ALBEDO = 0.85;  // aucune surface ne renvoie plus que la neige fraîche : garantit la convergence des rebonds
+const DENSITY = 0.75;     // décors projetant une ombre précalculée : ceux qui existent dès les paliers moyenne et vr
+const LEAF = 0.72;        // les cartes de feuillage sont ajourées : réduites à LEAF² de leur surface, elles laissent passer la lumière
 const DESAT = 0.22;       // les couleurs des thèmes sont plus saturées que des roches réelles : après plusieurs rebonds l'écart explose
 const sab = (T, n) => new T(new SharedArrayBuffer(Math.max(8, n * T.BYTES_PER_ELEMENT)));
 const lin = (c) => new THREE.Color(c);
@@ -49,16 +52,13 @@ export function surface(b) {
 }
 
 // ---------------------------------------------------------------- ciel et soleil
-// Si le module de ciel a écrit les uniforms du contrat (uSunDir, uSunColor, uSkySH), ils font foi : le précalcul et le
-// jeu utilisent alors exactement la même lumière. Sinon, dérivation directe des champs du thème.
-function lighting(theme, written) {
+// Avec le modèle d'atmosphère du jeu, le précalcul et le rendu utilisent exactement la même lumière.
+// `radiance(dir, out)` : ciel sans disque solaire ; `sh` : les mêmes données projetées à l'ordre 2.
+function lighting(theme) {
   const sunDir = new THREE.Vector3(...theme.sunDir).normalize();
-  if (written) {
-    const sh = G.uSkySH.value;
-    return {
-      source: 'uSkySH', sunDir: G.uSunDir.value.clone().normalize(), sun: [G.uSunColor.value.r, G.uSunColor.value.g, G.uSunColor.value.b],
-      sh: Float64Array.from(sh.flatMap((v) => [v.x, v.y, v.z])),
-    };
+  if (sky) {
+    const s = sky.sunLight(theme);
+    return { source: 'atmosphère', sunDir: new THREE.Vector3(...s.dir), sun: Array.from(s.color), sh: Float64Array.from(sky.skySH(theme).flat()), radiance: (dir, o) => sky.skyRadiance(theme, dir, o) };
   }
   const s = lin(theme.sunColor), k = theme.sunIntensity * 1.6;
   const top = lin(theme.skyTop).lerp(lin(theme.hemiSky), 0.35), hor = lin(theme.skyHorizon).lerp(lin(theme.hemiSky), 0.35);
@@ -76,11 +76,6 @@ function lighting(theme, written) {
   return { source: 'thème', sunDir, sun: [s.r * k, s.g * k, s.b * k], sh: c };
 }
 
-export function shBasis(x, y, z, o) {
-  o[0] = 0.282095; o[1] = 0.488603 * y; o[2] = 0.488603 * z; o[3] = 0.488603 * x;
-  o[4] = 1.092548 * x * y; o[5] = 1.092548 * y * z; o[6] = 0.315392 * (3 * z * z - 1); o[7] = 1.092548 * x * z; o[8] = 0.546274 * (x * x - y * y);
-}
-
 // Éclairement d'une surface de normale (x, y, z) sous un rayonnement SH d'ordre 2 (même formule que three.js).
 export function shIrradiance(c, x, y, z) {
   const out = [0, 0, 0];
@@ -96,12 +91,9 @@ export function shIrradiance(c, x, y, z) {
 export function buildScene(id, log = () => {}) {
   const track = new Track(getTrackDef(id));
   track.build();
-  const env = new Environment(new THREE.Scene(), track, { density: 1 });
+  const env = new Environment(new THREE.Scene(), track, { density: DENSITY });
   const attempt = (name, fn) => { try { fn(); return true; } catch (e) { log(`  ${name} ignoré : ${e.message}`); return false; } };
-  const before = JSON.stringify([G.uSkySH.value.map((v) => v.toArray()), G.uSunColor.value.toArray()]);
-  attempt('ciel', () => buildSky(env));
-  const written = JSON.stringify([G.uSkySH.value.map((v) => v.toArray()), G.uSunColor.value.toArray()]) !== before;
-  const light = lighting(track.theme, written);
+  const light = lighting(track.theme);
   const own = env.group.children.length;
   attempt('zone de départ', () => buildStartArea(env));
   const start = env.group.children.slice(own);
@@ -174,8 +166,24 @@ export function buildScene(id, log = () => {}) {
   env.group.traverse((o) => {
     if (!o.isMesh || !o.geometry.attributes.position) return;
     const mat = Array.isArray(o.material) ? o.material[0] : o.material;
-    const flagged = o.userData.bakeStatic === true || (startSet.has(o) && o.userData.bakeStatic !== false);
+    const flagged = o.userData.bakeStatic === true || (startSet.has(o) && o.userData.bakeStatic !== false && o.name !== 'crowd');
     if (flagged && mat && !mat.transparent && mat.side !== THREE.BackSide) addOccluder(o);
+  });
+
+  // Champ d'instances de GEO (rochers, arbres, bâtiments) : dernier maillage avant l'imposteur, feuillage éclairci.
+  let props = 0;
+  attempt('ombres des décors', () => {
+    const m = new THREE.Matrix4();
+    for (const s of (env.props && env.props.sets) || []) {
+      surfs.push({ double: true });
+      const parts = s.lists[s.lists.length - 1].meshes.filter((q) => !q.material.transparent).map((q) => [q.geometry, q.renderOrder ? thinCards(q.geometry) : null]);
+      for (let k = 0; k < s.n; k++) {
+        if (s.r[k] < 1.2) continue; // cailloux : plus petits que les texels
+        m.fromArray(s.m, k * 16);
+        const q = terrainLm(m.elements[12], m.elements[14]);
+        for (const [g, thin] of parts) { const h = thin || g; push(h, h.index.array, surfs.length - 1, () => q, m); props += h.index.count / 3; }
+      }
+    }
   });
 
   const nT = tri.surf.length;
@@ -204,8 +212,23 @@ export function buildScene(id, log = () => {}) {
   if (th.clouds) planes.push(plane(th.clouds.y, lin(th.clouds.color), 0.8));
   planes.push(plane(env.elevated ? env.elevated.floorY : env.baseline - 12, gc, 1, 0, 1)); // seulement si le rayon n'a rien touché
 
-  log(`  ${nT} triangles (${extra} d'occulteurs), ${track.lamps.length} luminaires, lumière : ${light.source}`);
+  log(`  ${nT} triangles (${extra + props} d'occulteurs), ${track.lamps.length} luminaires, lumière : ${light.source}`);
   return { track, env, atlas, position, index, triLm, triFlag, triN, meshes, lamps, light, planes: Float64Array.from(planes.flat()), nT };
+}
+
+// Copie d'un feuillage en cartes où chaque carte (deux triangles) est réduite autour de son centre.
+function thinCards(g) {
+  const p = g.attributes.position, idx = g.index.array, out = new Float32Array(idx.length * 3), v = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let q = 0; q < idx.length; q += 6) {
+    c.set(0, 0, 0);
+    for (let i = 0; i < 6; i++) c.add(v.fromBufferAttribute(p, idx[q + i]));
+    c.divideScalar(6);
+    for (let i = 0; i < 6; i++) v.fromBufferAttribute(p, idx[q + i]).lerp(c, 1 - LEAF).toArray(out, (q + i) * 3);
+  }
+  const o = new THREE.BufferGeometry();
+  o.setAttribute('position', new THREE.BufferAttribute(out, 3));
+  o.setIndex(Array.from({ length: idx.length }, (_, i) => i));
+  return o;
 }
 
 // ---------------------------------------------------------------- texels

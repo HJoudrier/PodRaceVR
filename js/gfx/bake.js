@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { G } from './shared.js';
 import { dynLights } from './lights.js';
+import { getTrackDef } from '../tracks/index.js';
 import { parseBake, composeAtlas } from './bakeCodec.js';
 
 const FILE = (id) => new URL(`../../assets/bake/${id}.bin`, import.meta.url);
@@ -35,6 +36,8 @@ export const bake = {
     if (this.ready && this.id === id) return true;
     this.dispose();
     this.id = id;
+    const time = getTrackDef(id).theme.time;
+    if (time && time.variant) return false; // autre heure du jour : le soleil précalculé n'est plus au bon endroit
     try {
       const r = await fetch(FILE(id));
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -82,7 +85,7 @@ export const bake = {
 
   // Relief modifié depuis le précalcul ? (env.heightAt comparé à quelques hauteurs enregistrées)
   checkTerrain(env) {
-    if (!this.ready) return true;
+    if (!this.ready) { this._neutral(); return true; } // le ciel est connu à présent : la carte neutre prend sa couleur
     const t = env.track, ref = this.head.terrain;
     for (let k = 0; k < 24; k++) {
       const i = Math.floor((k * t.N) / 24), l = (k % 2 ? 1 : -1) * (t.width[i] / 2 + 30 + 9 * (k % 5));
@@ -100,7 +103,8 @@ export const bake = {
     return this.track.atlas.terrainUV(x, z, out);
   },
 
-  // Éclairage indirect + visibilité du soleil en un point (pour les instances). out = { r, g, b, sun }
+  // Éclairage indirect + visibilité du soleil en un point (pour les instances fixes, qui projettent elles-mêmes une ombre
+  // précalculée : on évite de lire la leur). out = { r, g, b, sun }
   sample(x, y, z, out = {}) {
     if (!this.ready || !this.track) {
       const c = G.uSkySH.value[0];
@@ -111,8 +115,15 @@ export const bake = {
     if (near) {
       this._interp(y - loc.y);
       out.r = acc[0] * E0; out.g = acc[1] * E0; out.b = acc[2] * E0;
-      out.sun = this._sun(x, y, z, acc[12]);
-    } else this._terrain(x, z, out);
+      out.sun = Math.max(acc[12], this._sun(x, y, z, acc[12]));
+    } else {
+      this._terrain(x, z, out);
+      const d = this.head.sunDir, l = Math.hypot(d[0], d[2]) || 1;
+      for (let k = 12; k <= 26; k += 14) { // le sol du côté du soleil n'est pas dans l'ombre de l'objet
+        const s = this._terrain(x + (d[0] / l) * k, z + (d[2] / l) * k, smp);
+        out.r = Math.max(out.r, s.r); out.g = Math.max(out.g, s.g); out.b = Math.max(out.b, s.b); out.sun = Math.max(out.sun, s.sun);
+      }
+    }
     return out;
   },
 

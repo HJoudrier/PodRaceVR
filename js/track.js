@@ -589,7 +589,7 @@ export class Track {
   wallProfile(i, side) {
     const city = this.theme.wallStyle === 'city', f = this.frameAt(i), p = [];
     (city ? this.cityProfile : this.rockProfile).call(this, f, side, i * this.step, p);
-    const rim = city ? 22 : Track.FACE - 1, out = [];
+    const rim = city ? 21 : Track.FACE - 1, out = [];
     for (let k = 0; k < 6; k++) { const j = Math.round((k * (rim - 1)) / 5); out.push([p[j * 2], p[j * 2 + 1]]); }
     for (let j = rim; j < p.length / 2; j++) out.push([p[j * 2], p[j * 2 + 1]]);
     return out;

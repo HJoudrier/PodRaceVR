@@ -6,11 +6,32 @@ import { A1, A2, offset1, offset2, basis, cosineDir, sphereDir } from './samplin
 const FAR = 1e5, EPS = 0.06;
 export const NONE = 0xffffffff, BACK = 0xfffffffe; // ciel ou nappe ; dos d'une surface (échantillon rejeté)
 const PER_STEP = 14; // valeurs par luminaire
+const SKY_W = 128, SKY_H = 128; // table du ciel : azimut x hauteur (cases d'angle solide égal)
+
+// Table de radiance du ciel, moyenne de quatre directions par case.
+export function skyTable({ radiance, sh }) {
+  const T = new Float32Array(new SharedArrayBuffer(SKY_W * SKY_H * 12)), Y = new Float64Array(9), o = [0, 0, 0];
+  const L = radiance || ((d, out) => {
+    shBasis(d[0], d[1], d[2], Y);
+    for (let q = 0; q < 3; q++) { out[q] = 0; for (let j = 0; j < 9; j++) out[q] += sh[j * 3 + q] * Y[j]; }
+  });
+  for (let j = 0; j < SKY_H; j++) for (let i = 0; i < SKY_W; i++) for (let s = 0; s < 4; s++) {
+    const y = ((j + 0.25 + 0.5 * (s >> 1)) / SKY_H) * 2 - 1, a = ((i + 0.25 + 0.5 * (s & 1)) / SKY_W - 0.5) * 2 * Math.PI, r = Math.sqrt(1 - y * y);
+    L([r * Math.cos(a), y, r * Math.sin(a)], o);
+    for (let q = 0; q < 3; q++) T[(j * SKY_W + i) * 3 + q] += Math.max(0, o[q]) / 4;
+  }
+  return T;
+}
+
+export function shBasis(x, y, z, o) {
+  o[0] = 0.282095; o[1] = 0.488603 * y; o[2] = 0.488603 * z; o[3] = 0.488603 * x;
+  o[4] = 1.092548 * x * y; o[5] = 1.092548 * y * z; o[6] = 0.315392 * (3 * z * z - 1); o[7] = 1.092548 * x * z; o[8] = 0.546274 * (x * x - y * y);
+}
 
 export function kernels(S) {
-  const T = new Tracer(S.bvh), b = new Float64Array(6), d = new Float64Array(3), L = new Float64Array(3), Y = new Float64Array(9);
+  const T = new Tracer(S.bvh), b = new Float64Array(6), d = new Float64Array(3), L = new Float64Array(3);
 
-  // Radiance vue le long d'un rayon qui ne touche pas de géométrie : ciel en SH, sol lointain, ou nappe (eau, lave, nuages).
+  // Radiance vue le long d'un rayon qui ne touche pas de géométrie : ciel (table), sol lointain, ou nappe (eau, lave, nuages).
   // tHit : distance du premier impact géométrique (FAR si aucun). Renvoie faux si la géométrie est devant.
   function background(oy, dx, dy, dz, tHit) {
     const P = S.planes;
@@ -22,14 +43,8 @@ export function kernels(S) {
     }
     if (k >= 0) { L[0] = P[k + 2]; L[1] = P[k + 3]; L[2] = P[k + 4]; return true; }
     if (tHit < FAR) return false;
-    const c = S.sh;
-    Y[0] = 0.282095; Y[1] = 0.488603 * dy; Y[2] = 0.488603 * dz; Y[3] = 0.488603 * dx;
-    Y[4] = 1.092548 * dx * dy; Y[5] = 1.092548 * dy * dz; Y[6] = 0.315392 * (3 * dz * dz - 1); Y[7] = 1.092548 * dx * dz; Y[8] = 0.546274 * (dx * dx - dy * dy);
-    for (let q = 0; q < 3; q++) {
-      let v = 0;
-      for (let j = 0; j < 9; j++) v += c[j * 3 + q] * Y[j];
-      L[q] = v > 0 ? v : 0;
-    }
+    const c = S.skyT, o = (Math.min(SKY_H - 1, ((dy * 0.5 + 0.5) * SKY_H) | 0) * SKY_W + (((Math.atan2(dz, dx) / 6.2831853 + 0.5) * SKY_W) | 0) % SKY_W) * 3;
+    L[0] = c[o]; L[1] = c[o + 1]; L[2] = c[o + 2];
     return true;
   }
 

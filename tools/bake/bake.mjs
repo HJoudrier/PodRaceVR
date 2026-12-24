@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildScene, rasterize, trackIds } from './scene.mjs';
 import { buildBVH } from './bvh.mjs';
+import { skyTable } from './integrate.mjs';
 import { MAGIC, filterPlane } from '../../js/gfx/bakeCodec.js';
 
 const sab = (T, n) => new T(new SharedArrayBuffer(Math.max(8, n * T.BYTES_PER_ELEMENT)));
@@ -107,7 +108,7 @@ export async function solve(scene, { spp = 96, workers = 3, log = () => {} } = {
   }
 
   const S = {
-    bvh, triLm: scene.triLm, triFlag: scene.triFlag, triN: scene.triN, planes: scene.planes, sh: scene.light.sh,
+    bvh, triLm: scene.triLm, triFlag: scene.triFlag, triN: scene.triN, planes: scene.planes, skyT: skyTable(scene.light),
     w2: H.w, h2: H.h, wF: F.w, list, pos: H.pos, nrm: H.nrm, face: H.face, du: H.du, dv: H.dv, texel,
     sunList, posF: F.pos, nrmF: F.nrm, faceF: F.face, duF: F.du, dvF: F.dv, vis: sab(Uint8Array, nF),
     sunDir: Float64Array.from(scene.light.sunDir.toArray ? scene.light.sunDir.toArray() : scene.light.sunDir), sunRadius: SUN_RADIUS,
