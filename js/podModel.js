@@ -1,4 +1,4 @@
-// Glisseurs : assemblage (coque articulée, pilote, gaz lumineux, ombre) et animation procédurale par os.
+// Glisseurs : assemblage (coque articulée, pilote, gaz lumineux) et animation procédurale par os.
 // La modélisation est dans js/gfx/fx/podEngine.js et podBody.js, les niveaux de détail et le cache dans podGeometry.js.
 import * as THREE from 'three';
 import { T } from './gfx/tier.js';
@@ -16,28 +16,6 @@ export const ENGINE_Z = E.engineZ;
 export const COCKPIT_Z = E.cockpitZ;
 // position de l'œil du pilote (repère du pod)
 export const EYE = new THREE.Vector3(0, 0.82, COCKPIT_Z + 0.55);
-
-const shadowTex = new Map();
-// Ombre de contact : silhouette floue du glisseur (réacteurs, nacelle, câbles), vue de dessus.
-function shadowTexture(look) {
-  if (shadowTex.has(look)) return shadowTex.get(look);
-  const W = 128, H = 256, k = H / 17, c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const g = c.getContext('2d'), y = (z) => (z + 11) * k;     // le plan couvre z = -11 .. 6
-  g.shadowColor = '#000'; g.shadowOffsetX = W * 4;         // seule l'ombre floue tombe dans l'image
-  g.translate(-W * 4, 0);
-  for (const [blur, a] of [[34, 0.45], [14, 0.40]]) {
-    g.globalAlpha = a; g.shadowBlur = blur;
-    for (const s of [-1, 1]) {
-      const x = W / 2 + (s * look.spacing * W) / 13, r = (look.rad * W) / 6.5;
-      g.fillRect(x - r * 0.9, y(ENGINE_Z - look.len / 2), r * 1.8, look.len * k);
-    }
-    g.beginPath(); g.moveTo(W / 2 - 6, y(0.6)); g.lineTo(W / 2 + 6, y(0.6)); g.lineTo(W / 2 + 18, y(3)); g.lineTo(W / 2 + 16, y(5.4)); g.lineTo(W / 2 - 16, y(5.4)); g.lineTo(W / 2 - 18, y(3)); g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  shadowTex.set(look, t);
-  return t;
-}
 
 const SPHERE = new THREE.Sphere(new THREE.Vector3(0, 0, -1.8), 9.6);
 function skinned(geo, mat, skeleton) {
@@ -95,6 +73,7 @@ export function buildPod(look, { player } = {}) {
   const D = designOf(look), rears = turbineY(look).map((y) => new THREE.Vector3(0, y, 0.5 * look.len + 0.02));
   const nr = nozzleRadius(look, D);
   const plume = makePlume(look, rears.map((r) => [r.y, 0.47 * look.len, nr, look.engine === 'twin' ? 0.85 : 1]), [-look.rad * 0.9 - 0.27, 0, -0.18 * look.len]);
+  plume.userData.noShadow = true;
   root.add(plume);
   const engines = [-1, 1].map((side) => ({ group: bone(side < 0 ? 'engL' : 'engR'), rears, side }));
 
@@ -103,12 +82,9 @@ export function buildPod(look, { player } = {}) {
   dashAnchor.rotation.x = -0.45;
   cockpit.add(dashAnchor);
 
-  // --- ombre de contact
-  const shadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(6.5, 17).rotateX(-Math.PI / 2).translate(0, 0, -2.5),
-    new THREE.MeshBasicMaterial({ map: shadowTexture(look), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
-  );
-  shadow.renderOrder = 1;
+  // Les ombres viennent de js/gfx/shadows.js. Objet vide, sans rendu : Racer.syncModel et le hangar le positionnent encore.
+  const shadow = new THREE.Object3D();
+  shadow.material = new THREE.Material();
 
   const light = hero && T.dynLights ? dynLights.add(look.flame, 0, 16) : null;
   const pod = { root, enginePair, engines, cockpit, pilot, hands, dashAnchor, shadow, plume, lod, bone, mat, look, player: !!player, light, state: newState(), rig: new PilotRig(bone) };
