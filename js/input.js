@@ -1,5 +1,7 @@
 // Entrées unifiées : clavier, manette (Gamepad API), écran tactile et manettes Meta Quest (WebXR).
 import { clamp } from './util.js';
+import { stick, trigger } from './feel/curves.js';
+import { haptics } from './feel/haptics.js';
 
 const EDGE_KEYS = ['cycle', 'camera', 'pause', 'reset', 'confirm', 'back'];
 
@@ -48,7 +50,8 @@ export class Input {
     const left = k.has('ArrowLeft') || k.has('KeyA') || k.has('KeyQ');
     const right = k.has('ArrowRight') || k.has('KeyD');
     const target = (right ? 1 : 0) - (left ? 1 : 0);
-    const rate = target === 0 ? 7 : Math.sign(target) !== Math.sign(this.kbSteer) ? 9 : 4.5;
+    // touches : attaque vive puis progressive, retour au centre et contre-braquage plus rapides
+    const rate = target === 0 ? 9 : target * this.kbSteer < 0 ? 13 : Math.abs(this.kbSteer) < 0.45 ? 7 : 4.5;
     this.kbSteer += clamp(target - this.kbSteer, -rate * dt, rate * dt);
     if (up) throttle = 1;
     if (down) brake = 1;
@@ -63,16 +66,18 @@ export class Input {
     back = k.has('Escape');
 
     // --- manettes classiques
+    haptics.pad = null;
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const gp of pads) {
       if (!gp || !gp.connected || gp.mapping !== 'standard') continue;
       const b = (i) => (gp.buttons[i] ? gp.buttons[i].value : 0);
       const pr = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
       const ax = gp.axes[0] || 0;
-      const st = Math.abs(ax) > 0.12 ? Math.sign(ax) * ((Math.abs(ax) - 0.12) / 0.88) : 0;
+      const st = stick(ax, 0.1, 0.35);
       if (Math.abs(st) > Math.abs(steer)) steer = st;
-      throttle = Math.max(throttle, b(7));
-      brake = Math.max(brake, b(6));
+      throttle = Math.max(throttle, trigger(b(7)));
+      brake = Math.max(brake, trigger(b(6)));
+      if (this.source === 'gamepad') haptics.pad = gp;
       if (pr(0) || pr(5)) boost = true;
       if (pr(2)) repair = true;
       if (pr(3) || pr(4)) cycle = true;
@@ -85,6 +90,7 @@ export class Input {
 
     // --- commandes tactiles (téléphone / tablette)
     let touchTaps = null;
+    haptics.phone = !!(this.touch && this.touch.visible);
     if (this.touch && this.touch.visible) {
       const { state: t, taps } = this.touch.read();
       throttle = Math.max(throttle, t.throttle);
@@ -93,7 +99,7 @@ export class Input {
       if (t.boost) boost = true;
       if (t.repair) repair = true;
       touchTaps = taps;
-      if (this.touch.pointers.size || taps.size) this.source = 'touch';
+      if (this.touch.pointers.size || taps) this.source = 'touch';
     }
 
     // --- manettes VR (mapping xr-standard)
@@ -104,12 +110,13 @@ export class Input {
         if (src.handedness === 'left') L = src.gamepad;
         else if (src.handedness === 'right') R = src.gamepad;
       }
-      const bv = (gp, i) => (gp && gp.buttons[i] ? gp.buttons[i].value : 0);
+      haptics.left = L && L.hapticActuators ? L.hapticActuators[0] : null;
+      haptics.right = R && R.hapticActuators ? R.hapticActuators[0] : null;
+      const bv = (gp, i) => (gp && gp.buttons[i] ? trigger(gp.buttons[i].value) : 0);
       const bp = (gp, i) => !!(gp && gp.buttons[i] && gp.buttons[i].pressed);
       const stickX = (gp) => {
         if (!gp) return 0;
-        const v = gp.axes.length >= 4 ? gp.axes[2] : gp.axes[0] || 0;
-        return Math.abs(v) > 0.15 ? Math.sign(v) * ((Math.abs(v) - 0.15) / 0.85) : 0;
+        return stick(gp.axes.length >= 4 ? gp.axes[2] : gp.axes[0] || 0, 0.12, 0.35);
       };
       const sx = Math.abs(stickX(L)) > Math.abs(stickX(R)) ? stickX(L) : stickX(R);
       if (L || R) this.source = 'xr';
@@ -133,6 +140,8 @@ export class Input {
       if (bp(L, 4)) repair = true;
       if (bp(L, 5)) cycle = true;
       if (bp(L, 3) || bp(R, 3)) reset = true;
+    } else {
+      haptics.left = haptics.right = null;
     }
 
     s.throttle = clamp(throttle, 0, 1);
@@ -159,7 +168,7 @@ export class Input {
       if (t('Escape')) s.back = true;
       tapped.clear();
     }
-    if (touchTaps && touchTaps.size) {
+    if (touchTaps) {
       if (touchTaps.has('cycle')) s.cycle = true;
       if (touchTaps.has('camera')) s.camera = true;
       if (touchTaps.has('pause')) s.pause = true;
