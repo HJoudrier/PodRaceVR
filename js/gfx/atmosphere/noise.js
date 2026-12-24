@@ -54,6 +54,7 @@ export function noiseTexture() {
 }
 
 let volume = null;
+export function forgetVolume() { volume = null; }
 export function noiseVolume(renderer) {
   if (volume) return volume;
   const N = 64;

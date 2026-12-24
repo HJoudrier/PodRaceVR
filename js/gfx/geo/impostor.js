@@ -26,10 +26,11 @@ export class ImpostorAtlas {
     return this.rows.length - 1;
   }
 
+  // Le mélange de deux couleurs et d'un anticrénelage implicite (casques) n'est pas garanti : pas de MSAA dans l'atlas là-bas.
   build() {
     const R = this.rows.length, tile = T.texSize >= 1024 ? 256 : 128;
     this.tile = tile;
-    this.rt = new THREE.WebGLRenderTarget(tile * FRAMES, tile * R, { count: 2, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    this.rt = new THREE.WebGLRenderTarget(tile * FRAMES, tile * R, { count: 2, samples: T.xr ? 0 : 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     for (const t of this.rt.textures) { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(2, T.aniso); }
     const n = this.max;
     const g = new THREE.BufferGeometry();

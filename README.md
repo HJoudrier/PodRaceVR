@@ -172,6 +172,12 @@ Captures et mesures (nécessite Playwright) :
 node tools/shot.mjs --out shots --tracks oumzara --quality haute
 ```
 
+Essai de la VR sans casque (les deux yeux reçoivent-ils l'image ?) :
+
+```bash
+node tools/vr-test.mjs
+```
+
 ## Architecture
 
 ```

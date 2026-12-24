@@ -10,6 +10,7 @@ import { G } from '../shared.js';
 import { offscreen } from './pass.js';
 
 let cubeRT = null, probeRT = null;
+export function forgetCubes() { cubeRT = probeRT = null; }
 export const uSkyCube = { value: null };
 
 const captureCube = (renderer, scene, rt, pos, near, far) => {

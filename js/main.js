@@ -22,7 +22,9 @@ import { dynLights } from './gfx/lights.js';
 import { bake } from './gfx/bake.js';
 import { preloadTextures, texturesReady, setCloudShadow } from './gfx/materials/index.js';
 import { decals } from './gfx/materials/decals.js';
-import { cloudShadowTexture } from './gfx/atmosphere/clouds.js';
+import { cloudShadowTexture, forgetClouds } from './gfx/atmosphere/clouds.js';
+import { forgetVolume } from './gfx/atmosphere/noise.js';
+import { forgetCubes } from './gfx/atmosphere/ibl.js';
 import { dynShadows, shadowReceiver } from './gfx/shadows.js';
 import { toneMap } from './gfx/post/tonemap.js';
 import { Pipeline } from './gfx/post/pipeline.js';
@@ -61,6 +63,15 @@ preloadTextures(renderer); // transcodeur + couches demandées ; ne bloque jamai
 toneMap.install(renderer, params.get('tone') || 'agx'); // ?tone=aces : autre opérateur, même étalonnage
 
 const pipeline = new Pipeline(renderer);
+// Contexte graphique perdu puis rendu (téléphone revenu d'arrière-plan) : three renvoie géométries et textures, mais ce qui
+// a été calculé par la carte graphique est à refaire.
+let gpuLost = false;
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  forgetClouds(); forgetVolume(); forgetCubes(); dynShadows.forget(); pipeline.dispose();
+  if (!env) return;
+  env.skyReady = false;
+  if (mode === 'menu') selectTrack(track.def.id, true); else gpuLost = true; // les arbres lointains seront refaits au hangar
+});
 const governor = new Governor();
 const gpuTimer = new GpuTimer(renderer);
 const perf = params.has('perf') ? new PerfPanel(renderer, pipeline, gpuTimer, governor) : null;
@@ -243,7 +254,14 @@ function registerCasters() {
   if (env.traffic && env.traffic.mesh) dynShadows.addCaster(env.traffic.mesh);
 }
 
-async function selectTrack(id, force = false) {
+// Un seul chargement à la fois : les demandes suivantes attendent, et seule la dernière est honorée.
+let loading = Promise.resolve(), wanted = 0, resDirty = false;
+function selectTrack(id, force = false) {
+  const n = ++wanted;
+  return (loading = loading.then(() => (n === wanted ? loadTrack(id, force) : undefined)));
+}
+
+async function loadTrack(id, force) {
   if (!force && track && track.def.id === id && tierName() === builtTier) return;
   const def = getTrackDef(id);
   $('loading-text').textContent = `${def.planet} — ${def.name}`;
@@ -345,6 +363,8 @@ function enterVR() {
     await renderer.xr.setSession(session);
     pipeline.dispose(); // aucune passe plein écran en VR : la mémoire des cibles va au casque
     governor.reset(await tuneSession(renderer, session, settings.vrRate));
+    // sans passe finale, le tone mapping passe dans les matériaux : variantes compilées avant la course
+    if (T.post) await renderer.compileAsync(scene, camera).catch(() => {});
   });
 }
 
@@ -415,6 +435,7 @@ function goMenu() {
   effects.clear();
   vignette.material.uniforms.uStrength.value = 0;
   pipeline.cut();
+  if (gpuLost) { gpuLost = false; selectTrack(track.def.id, true); }
 }
 
 function endRace() {
@@ -457,7 +478,7 @@ function beginRace() {
   const pm = race.player.model;
   pm.root.add(dolly);
   dolly.position.copy(EYE);
-  cockpitHud.attach(pm.dashAnchor, dolly);
+  cockpitHud.attach(pm.dashAnchor, dolly, pipeline.active);
   cockpitHud.hidePanel();
   audio.startRace(race.racers.length - 1);
   mode = 'race';
@@ -606,15 +627,16 @@ function loop(time, frame) {
     env.update(camera, dt, bufSize.y / 2, !!(race && race.playerCovered));
   } catch (e) {
     showError(e);
+    if (isXR()) renderer.xr.getSession().end().catch(() => {}); // le message s'affiche dans la page, invisible depuis le casque
     renderer.setAnimationLoop(null);
     return;
   }
+  // redimensionner vide le canevas : à faire avant de dessiner, jamais après
+  if (resDirty) { resDirty = false; if (isXR()) applyXRFoveation(renderer, governor); else applyResolution(); }
   draw(dt);
   // budget d'image : la résolution, puis les effets, s'ajustent au temps réellement mesuré
   const gpu = gpuTimer.poll();
-  if (governor.update(realDt, gpu, pipeline.active ? 3 : isXR() ? 2 : 0)) {
-    if (isXR()) applyXRFoveation(renderer, governor); else applyResolution();
-  }
+  if (governor.update(realDt, gpu, pipeline.active ? 3 : isXR() ? 2 : 0)) resDirty = true;
   if (isXR()) applyXRScale(renderer, frame, governor);
   if (perf) perf.end(realDt);
 }
@@ -651,7 +673,8 @@ function draw(dt) {
 
   const vu = vignette.material.uniforms;
   vignette.visible = !full && vu.uStrength.value > 0.004;
-  if (!full) { renderer.setRenderTarget(null); gpuTimer.begin('scène'); renderer.render(scene, camera); gpuTimer.end(); return; }
+  // en VR, three a déjà lié la cible du casque : y toucher enverrait l'image dans la page
+  if (!full) { if (!isXR()) renderer.setRenderTarget(null); gpuTimer.begin('scène'); renderer.render(scene, camera); gpuTimer.end(); return; }
   camera.getWorldPosition(tmpV);
   if (tmpV.distanceToSquared(lastCam) > 1600) pipeline.cut(); // réapparition, changement de plan
   lastCam.copy(tmpV);

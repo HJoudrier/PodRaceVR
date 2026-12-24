@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { SYSTEMS, SYSTEM_LABELS, SYSTEM_SHORT } from './damage.js';
 import { formatTime, clamp } from './util.js';
-import { T } from './gfx/tier.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -230,12 +229,12 @@ export class CockpitHud {
     this.alertTimer = 0;
   }
 
-  attach(dashAnchor, dolly) {
+  attach(dashAnchor, dolly, hdr) {
     dashAnchor.add(this.dash.mesh);
     dolly.add(this.msg.mesh);
     dolly.add(this.panel.mesh);
     // rendu HDR : l'écran est une source de lumière, il doit rester blanc après le tone mapping de la passe finale
-    this.dash.mesh.material.color.setScalar(T.post ? 1.8 : 1);
+    this.dash.mesh.material.color.setScalar(hdr ? 1.8 : 1);
   }
 
   detach() {

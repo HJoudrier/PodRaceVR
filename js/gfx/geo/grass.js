@@ -66,7 +66,7 @@ class Layer {
     this.ranges = this.attrs.map(([, k]) => Array.from({ length: SLOTS }, (_, s) => ({ start: s * per * k, count: per * k })));
     this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.name = 'groundCover'; this.mesh.renderOrder = 1;
   }
-  touch(slot) { for (let a = 0; a < this.attrs.length; a++) { const t = this.attrs[a][0]; t.updateRanges.push(this.ranges[a][slot]); t.needsUpdate = true; } }
+  touch(slot) { for (let a = 0; a < this.attrs.length; a++) { const t = this.attrs[a][0]; const q = this.ranges[a][slot]; t.addUpdateRange(q.start, q.count); t.needsUpdate = true; } }
 }
 
 const _gi = { r: 0, g: 0, b: 0, sun: 1 };

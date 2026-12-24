@@ -18,6 +18,7 @@ export class Governor {
     this.wait = 6;           // calme exigé avant de tenter une remontée
     this.hold = 1.5;         // délai après un changement (les cibles sont réallouées)
     this.raised = false;
+    this.ref = 0;            // temps d'image à pleine résolution, au premier dépassement
   }
   get scale() { return SCALES[this.step]; }
 
@@ -30,6 +31,12 @@ export class Governor {
     this.acc = this.n = 0;
     if (this.hold > 0) { this.hold -= span; return false; }
     if (mean > T * 1.12) {
+      if (!this.step && !this.level) this.ref = mean;
+      else if (this.ref && this.step === 3 && !this.level && mean > this.ref * 0.93) {
+        // 40 % de pixels en moins sans aucun gain : la cadence est bridée par l'appareil (économie d'énergie, écran 50 Hz)
+        this.period = mean; this.ref = 0; this.step = 0; this.hold = 0.5; this.calm = 0; this.raised = false;
+        return true;
+      }
       this.calm = 0;
       if (this.raised) this.wait = Math.min(120, this.wait * 2);
       this.raised = false;

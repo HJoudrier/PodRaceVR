@@ -84,7 +84,7 @@ export class AudioSys {
     }
   }
 
-  wake() { if (this.napping) { this.napping = false; this.ctx.resume(); } }
+  wake() { if (this.napping || this.ctx.state === 'interrupted') { this.napping = false; this.ctx.resume().catch(() => {}); } }
 
   // Au hangar, plus rien ne joue : le contexte audio est mis en veille après quelques secondes (batterie).
   rest() {

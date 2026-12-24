@@ -34,7 +34,7 @@ class Decals {
 
   build() {
     this.dispose();
-    const g = new THREE.Group();
+    const g = this.group = new THREE.Group();
     g.name = 'decals';
     if (!T.decals) return g;
     requestDecals();
@@ -81,6 +81,7 @@ class Decals {
 
   clear() { this.next = 0; if (this.mesh) this.mesh.count = 0; }
   dispose() {
+    if (this.group) { this.group.removeFromParent(); this.group = null; }
     if (!this.mesh) return;
     this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh.dispose();
     this.mesh = null;

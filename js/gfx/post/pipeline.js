@@ -25,6 +25,7 @@ export class Pipeline {
     this.size = new THREE.Vector2();
     this.center = new THREE.Vector2(0.5, 0.5);
     this.compiled = new Map();
+    this.stale = [];            // passes remplacées : libérées après l'image suivante, pour que leurs shaders resservent
     this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     this.white.needsUpdate = true;
     if (!this.supported) return;
@@ -43,7 +44,7 @@ export class Pipeline {
   dispose() {
     if (!this.supported) return;
     if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); this.rt = null; }
-    if (this.bloom) { for (const p of this.bloom) p.mat.dispose(); this.bloom = null; }
+    if (this.bloom) { this.stale.push(...this.bloom); this.bloom = null; }
     this.taa.disposeTargets();
     this.graph.dispose();
     this.compiled.clear();
@@ -163,6 +164,7 @@ export class Pipeline {
     g.execute(this.plan(f), timer);
     if (f.taa) this.taa.after();
     if (f.adapt) this.adapt.after();
+    if (this.stale.length) { for (const p of this.stale) p.mat.dispose(); this.stale.length = 0; }
   }
 
   // Grandeurs de caméra partagées par les passes ; renvoie la force des rayons (0 : soleil hors champ).

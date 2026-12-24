@@ -221,6 +221,9 @@ class DynamicShadows {
     renderer.initRenderTarget(this.rt); // une carte d'ombre jamais rendue ferait échouer tous les dessins
   }
 
+  // Contexte graphique perdu : la carte sera recréée à l'image suivante
+  forget() { this.dispose(); this.key = ''; }
+
   // Écrit les capsules des glisseurs les plus proches de la caméra : [réacteur gauche, réacteur droit, cockpit].
   writeCapsules(racers, camPos) {
     const max = Math.min(T.capsules, MAX_CAPS);

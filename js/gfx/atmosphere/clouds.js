@@ -100,6 +100,7 @@ function fillShadow(cover) {
 }
 
 let targets = null, pass = null, key = '';
+export function forgetClouds() { targets = null; pass = null; key = ''; }
 export class Clouds {
   constructor(theme) {
     const c = (theme.atmosphere && theme.atmosphere.clouds) || {};

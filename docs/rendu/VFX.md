@@ -94,6 +94,7 @@ Ressources : 1,76 Mo dans `assets/fx`. Six courses de suite (Oumzara et Orokhal 
 
 ## Limites connues
 
+- Une bouffée qui traverse une paroi y laisse un bord net : l'adoucir demanderait de relire la profondeur de la scène en cours de rendu.
 - Tous les contrôles ont été faits en rendu logiciel : aucune mesure de fréquence d'images, rien n'a été essayé sur un téléphone ni sur un casque.
 - Léviathan dépasse la cible de triangles du joueur (84 000 en haute, 27 000 ailleurs) à cause de ses quatre turbines.
 - Les particules ne sont pas triées par distance : leur ordre d'émission sert d'ordre de rendu.

@@ -5,7 +5,7 @@ export const params = new URLSearchParams(location.search);
 // La VR immersive est-elle possible ? Réponse asynchrone, bornée dans le temps pour ne jamais bloquer le chargement.
 async function immersiveVR() {
   if (!navigator.xr || !navigator.xr.isSessionSupported) return false;
-  const late = new Promise((r) => setTimeout(() => r(false), 1500));
+  const late = new Promise((r) => setTimeout(() => r(false), /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent) ? 8000 : 1500));
   try { return await Promise.race([navigator.xr.isSessionSupported('immersive-vr'), late]); } catch (e) { return false; }
 }
 
