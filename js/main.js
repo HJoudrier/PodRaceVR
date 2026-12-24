@@ -318,6 +318,8 @@ function onResize() {
 
 // ------------------------------------------------------------------ WebXR
 function setupXR() {
+  // événement de three, émis une fois son propre état remis à zéro (celui de la session arriverait trop tôt)
+  renderer.xr.addEventListener('sessionend', onXREnd);
   if (!navigator.xr) menu.setVR(false, 'WebXR indisponible ici. Sur Meta Quest 3, ouvrez cette page (en HTTPS) dans le navigateur du casque.');
   else menu.setVR(device.xr, device.xr ? 'Casque détecté : la course démarre directement dans le cockpit. Asseyez-vous confortablement !' : 'Mode VR immersif non disponible sur cet appareil.');
 }
@@ -326,7 +328,6 @@ function enterVR() {
   prepareXR(renderer);
   // requestSession doit être appelé directement dans le geste utilisateur (clic)
   return navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }).then(async (session) => {
-    session.addEventListener('end', onXREnd);
     await renderer.xr.setSession(session);
     governor.reset(await tuneSession(renderer, session, settings.vrRate));
   });
