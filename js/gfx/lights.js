@@ -4,8 +4,10 @@ import * as THREE from 'three';
 import { G, MAX_DYN } from './shared.js';
 import { T } from './tier.js';
 
+const byScore = (a, b) => b.score - a.score;
+
 class LightPool {
-  constructor() { this.list = []; this._c = new THREE.Color(); }
+  constructor() { this.list = []; }
   // Lumière persistante : objet à déplacer librement ({ pos, color, intensity, range }), à retirer par remove().
   add(color = 0xffffff, intensity = 10, range = 20) {
     const l = { pos: new THREE.Vector3(), color: new THREE.Color(color), intensity, range, life: Infinity, age: 0, score: 0 };
@@ -29,7 +31,7 @@ class LightPool {
       l.k = l.intensity * fade * fade;
       l.score = (l.k * l.range) / (l.pos.distanceToSquared(camPos) + 100);
     }
-    this.list.sort((a, b) => b.score - a.score);
+    this.list.sort(byScore);
     const n = Math.min(this.list.length, T.dynLights, MAX_DYN);
     for (let i = 0; i < n; i++) {
       const l = this.list[i];
