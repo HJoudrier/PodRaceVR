@@ -1,11 +1,11 @@
 // Géométrie des tunnels et souterrains : paroi intérieure (roche, glace, lave, cristal, bois, métal...),
-// rangées de lumières qui défilent, nervures pour les tunnels artificiels, colline ou bâtiment qui recouvre
-// le tunnel, façades percées aux deux entrées.
+// luminaires qui éclairent réellement la paroi et la chaussée dans l'éclairage précalculé, nervures pour les
+// tunnels artificiels, colline ou bâtiment qui recouvre le tunnel, portails aux deux entrées.
 import * as THREE from 'three';
-import { toon, mergeColored } from './toon.js';
-import { rockMaterial, facadeMaterial } from './materials.js';
-import { sweepTube } from './track.js';
-import { noise1 } from './util.js';
+import { facadeMaterial } from './materials.js';
+import { sweepTube, matParams } from './track.js';
+import { Part } from './trackMesh.js';
+import { clamp, noise1, noise2 } from './util.js';
 
 const darken = (c, f) => new THREE.Color(c).multiplyScalar(f).getHex();
 
@@ -29,141 +29,173 @@ export function tunnelStyle(theme) {
 }
 
 // Profil intérieur (de gauche à droite en passant par la voûte), en coordonnées locales [latéral, hauteur].
+const SIDE = 4, VAULT = 17;                 // points par piédroit et sur la voûte
+const INNER = SIDE * 2 + VAULT - 1;         // nombre de points du profil
 export function innerProfile(e, h, smooth, s, seed = 0) {
   const Hw = Math.min(7, h * 0.5);
-  const pts = [[-e, -0.5], [-e, Hw * 0.5], [-e, Hw]];
-  const A = 9;
-  for (let a = 1; a < A; a++) {
-    const ang = Math.PI - (a / A) * Math.PI;
+  const pts = [];
+  for (let k = 0; k < SIDE; k++) pts.push([-e, -0.5 + (Hw + 0.5) * (k / SIDE)]);
+  for (let a = 0; a < VAULT; a++) {
+    const ang = Math.PI - (a / (VAULT - 1)) * Math.PI;
     pts.push([Math.cos(ang) * e, Hw + Math.sin(ang) * (h - Hw)]);
   }
-  pts.push([e, Hw], [e, Hw * 0.5], [e, -0.5]);
+  for (let k = SIDE - 1; k > 0; k--) pts.push([e, -0.5 + (Hw + 0.5) * (k / SIDE)]);
+  pts[pts.length - 1][1] = -0.5;
   if (!smooth) {
     // paroi rocheuse : bosses vers l'extérieur uniquement (la zone de pilotage reste dégagée)
+    const cy = Hw * 0.5, rib = Math.max(0, 1 - Math.abs(noise1(s / 14 + seed)) * 3);
     for (let j = 1; j < pts.length - 1; j++) {
-      const [x, y] = pts[j];
-      const dx = x, dy = y - Hw * 0.5;
-      const l = Math.hypot(dx, dy) || 1;
-      const amt = 1.6 * (0.5 + 0.5 * noise1(s / 6 + j * 3.7 + seed));
+      const [x, y] = pts[j], dx = x, dy = y - cy, l = Math.hypot(dx, dy) || 1, a = j * 0.42;
+      const amt = 0.85 * (1 + noise2(s / 7 + seed, a)) + 0.4 * (1 + noise2(s / 2.6 + seed, a * 2.7)) + 1.1 * rib;
       pts[j] = [x + (dx / l) * amt, y + (dy / l) * amt];
     }
   }
   return pts;
 }
 
+// Enveloppe extérieure. Bâtiment : arêtes franches (colonnes doublées) ; colline : relief de roche érodée.
 function outerProfile(e, h, kind, s, floorRel) {
   if (kind === 'city' || kind === 'box') {
     const W = e + 22, top = h + 26;
-    return [[-W, floorRel], [-W, top * 0.5], [-W, top], [0, top], [W, top], [W, top * 0.5], [W, floorRel]];
+    return [[-W, floorRel], [-W, top * 0.5], [-W, top - 0.6], [-W + 0.6, top], [-W + 0.6, top], [0, top], [W - 0.6, top], [W - 0.6, top], [W, top - 0.6], [W, top * 0.5], [W, floorRel]];
   }
-  const n = (k) => noise1(s / 35 + k * 5.1);
-  return [
-    [-(e + 70), -7], [-(e + 46), h * 0.45 + 3 * n(1)], [-(e + 22), h + 4 + 3 * n(2)], [-e * 0.3, h + 8 + 3 * n(3)],
-    [e * 0.3, h + 8 + 3 * n(4)], [e + 22, h + 4 + 3 * n(5)], [e + 46, h * 0.45 + 3 * n(6)], [e + 70, -7],
-  ];
+  const X = [1, 0.86, 0.72, 0.58, 0.44, 0.3, 0.16, 0], out = [];
+  for (let j = 0; j < 15; j++) {
+    const k = j < 8 ? j : 14 - j, sd = j < 7 ? -1 : 1, u = X[k];
+    const x = sd * u * (e + 70);
+    const dome = Math.pow(1 - u * u, 0.75) * (h + 15) - 7;
+    const ter = 2.6 * noise1(dome * 0.22 + noise1(s / 60 + j) * 1.5);
+    const y = k === 0 ? -7 : Math.max(dome + 3.4 * noise2(s / 33 + j * 0.8, j * 0.7) + 1.4 * noise2(s / 9, j * 1.9) + ter, Math.abs(x) < e + 6 ? h + 3.6 : -7);
+    out.push([x, y]);
+  }
+  return out;
 }
 
-function sweepProfile(track, T, profileFn, outward) {
-  const N = track.N;
-  const n = (T.i1 - T.i0 + N) % N;
-  const pos = [], idx = [];
-  let P = 0;
-  for (let k = 0; k <= n; k++) {
-    const i = (T.i0 + k) % N;
-    const prof = profileFn(i, k);
-    P = prof.length;
-    for (const [l, h] of prof) {
-      pos.push(track.px[i] + track.rx[i] * l, track.py[i] + h, track.pz[i] + track.rz[i] * l);
-    }
+const CREASE_BOX = new Set([3, 6]);
+
+export function buildSections(track) {
+  if (!track.tunnels.length) return;
+  const th = track.theme, st = tunnelStyle(th), N = track.N, el = th.elevated;
+  const lm = { lightmap: true }, layers = track.layers;
+  const inner = track.parts.tunnels = track.makePart('tunnels', st.strata, st.top, st.bandH, st.glow, layers.tunnel || (st.smooth ? 'metalPainted' : layers.cliff));
+  if (st.emissive) { // lueur propre de la paroi (glace, lagon)
+    inner.material.emissive.set(st.emissive);
+    inner.bake.emissive = st.emissive;
   }
-  for (let k = 0; k < n; k++) {
-    for (let j = 0; j < P - 1; j++) {
-      const a = k * P + j, b = (k + 1) * P + j, c = k * P + j + 1, d = (k + 1) * P + j + 1;
-      if (outward) idx.push(a, c, b, b, c, d);
-      else idx.push(a, b, c, b, d, c);
-    }
+  // l'enveloppe se voit aussi de l'intérieur de ses bords (dos des portails) : double face
+  const ds = { side: THREE.DoubleSide, ...lm };
+  let shell;
+  if (st.shell === 'city' && th.facade) shell = new Part('shells', facadeMaterial(th.facade, matParams(ds)), { bake: { kind: 'facade', facade: th.facade, double: true } });
+  else {
+    const strata = st.shell === 'box' && st.shellStrata ? st.shellStrata : th.strata, box = st.shell === 'box' && st.shellStrata;
+    shell = track.makePart('shells', strata, box ? st.shellTop : th.plateau, box ? 3 : th.bandH || 7.5, box ? null : th.glow, box ? 'metalRusty' : layers.cliff);
+    shell.material.side = THREE.DoubleSide;
+    shell.bake.double = true;
   }
+  track.parts.shells = shell;
+  const struct = track.parts.struct;
+  const lightCol = new THREE.Color(st.light), ribCol = new THREE.Color(st.ribs || 0x2a2a2e), frameCol = ribCol.clone().multiplyScalar(0.8);
+  const lens = track.parts.lamps = new Part('lamps', new THREE.MeshBasicMaterial({ color: lightCol.clone().multiplyScalar(2.4) }), { bake: { kind: 'skip' } });
+
+  track.tunnels.forEach((Tn, ti) => {
+    const seed = ti * 17.3, h = Tn.h, n = (Tn.i1 - Tn.i0 + N) % N;
+    const run = { start: Tn.i0, n, loop: false };
+    const box = st.shell === 'city' || st.shell === 'box';
+    const floorRel = (i) => (el && st.shell === 'city' ? (el.blockBottom ?? el.floorY - track.py[i]) : -7);
+    const sweep = (part, PER, C, profile, ds, across, opts) => {
+      const S = track.splitRun(run, PER), R = S.rows + 1, pos = new Float32Array(R * C * 3), f = {};
+      const acc = new Float64Array(C);
+      for (let r = 0, o = 0; r < R; r++) {
+        track.frameAt(Tn.i0 + r / PER, f);
+        const prof = profile(f, ((Tn.i0 + r / PER) * track.step), r);
+        for (let c = 0; c < C; c++) {
+          const [l, y] = prof[c];
+          pos[o++] = f.x + f.rx * l; pos[o++] = f.y + y; pos[o++] = f.z + f.rz * l;
+          if (c) acc[c] += Math.hypot(l - prof[c - 1][0], y - prof[c - 1][1]);
+        }
+      }
+      for (let c = 1; c < C; c++) acc[c] += acc[c - 1];
+      part.grid({ R, C, pos, bounds: S.bounds, segs: track.atlas.strip(S.lens, ds, across), lv: Array.from(acc, (v) => v / acc[C - 1]), chunkOf: S.key, ...opts });
+    };
+    const evens = (m, C) => Array.from({ length: C }, (_, c) => c).filter((c) => c % m === 0 || c === C - 1);
+    // aux deux bouts, la paroi rejoint le cadre lisse du portail
+    const PER = st.smooth ? 1 : 2, rows = n * PER;
+    sweep(inner, PER, INNER, (f, s, r) => {
+      const k = Math.min(1, Math.min(r, rows - r) / (3 * PER)), a = innerProfile(f.e + 0.6, h, true, 0);
+      if (st.smooth || k === 0) return a;
+      const b = innerProfile(f.e + 0.6, h, false, s, seed);
+      return k === 1 ? b : a.map(([x, y], j) => [x + (b[j][0] - x) * k, y + (b[j][1] - y) * k]);
+    }, 0.9, 64, { lods: [{ dr: 2, cols: evens(2, INNER) }, { dr: 6, cols: evens(4, INNER) }] });
+    const C = box ? 11 : 15;
+    sweep(shell, 1, C, (f, s) => outerProfile(f.e + 0.6, h, st.shell, s, floorRel(f.i)), 3, 40,
+      { flip: true, crease: box ? CREASE_BOX : null, lods: [{ dr: 2, cols: evens(1, C) }, { dr: 8, cols: box ? evens(1, C) : evens(2, C) }] });
+
+    // portails : façade percée + cadre en saillie autour de l'ouverture
+    for (const [i, dir] of [[Tn.i0, 1], [Tn.i1, -1]]) {
+      const e = track.width[i] / 2 + 0.6, out = outerProfile(e, h, st.shell, i * track.step, floorRel(i)), inn = innerProfile(e, h, true, 0);
+      const shape = new THREE.Shape(out.map(([x, y]) => new THREE.Vector2(x, y)));
+      shape.holes.push(new THREE.Path(inn.map(([x, y]) => new THREE.Vector2(x, y))));
+      const g = new THREE.ShapeGeometry(shape);
+      g.deleteAttribute('uv');
+      const minX = out[0][0], maxX = out[out.length - 1][0], minY = -8, maxY = h + 27, p = g.attributes.position;
+      const uv = Array.from({ length: p.count }, (_, k) => [(p.getX(k) - minX) / (maxX - minX), clamp((p.getY(k) - minY) / (maxY - minY), 0, 1)]);
+      if (dir < 0) { for (let k = 0; k < g.index.count; k += 3) { const a = g.index.getX(k); g.index.setX(k, g.index.getX(k + 1)); g.index.setX(k + 1, a); } g.computeVertexNormals(); }
+      const rc = track.atlas.rect(80, 32);
+      shell.add(track.chunkAt(i), g.applyMatrix4(track.frameMatrix(i)), (k) => [rc.x + uv[k][0] * rc.n, rc.y + uv[k][1] * rc.across]);
+      const path = innerProfile(e + 0.7, h + 0.7, true, 0).map(([x, y]) => new THREE.Vector3(x, y, dir * 0.4));
+      path[0].y = path[path.length - 1].y = -1.5;
+      if (st.smooth) track.addTube(tinted(struct, frameCol), i, sweepTube(path, path.map(() => 0.95), 8, 0, 1), { texel: 1, lods: false });
+      else track.addTube(shell, i, sweepTube(path, path.map((q, k) => 1.5 + 0.5 * noise1(k * 0.9 + seed + i)), 12, 0.3, seed + i, { flat: 1.4, ledge: 0.3 }), { texel: 1 });
+    }
+
+    // luminaires (boîtier biseauté + verre) et nervures
+    const lstep = Math.max(1, Math.round(st.spacing / track.step));
+    const Hw = Math.min(7, h * 0.5), y0 = Hw * 0.8;
+    for (let k = 1; k < n; k += lstep) {
+      const i = (Tn.i0 + k) % N, e = track.width[i] / 2 + 0.6, key = track.chunkAt(i), uv = track.roadTexel(i, 0);
+      const fix = (lat, y, nr, nu, w, len, power) => {
+        // repère : axe long = piste, normale (nr, nu) ; le boîtier est un tronc de pyramide
+        const m = track.frameMatrix(i, lat, y), a = nu ? 0 : nr > 0 ? -Math.PI / 2 : Math.PI / 2;
+        if (!nu) m.multiply(new THREE.Matrix4().makeRotationZ(-a + Math.PI)); // fond vers la paroi
+        const body = frustum(w + 0.3, len + 0.4, w + 0.12, len + 0.2, 0.22);
+        paintGeo(body, frameCol);
+        struct.add(key, body.applyMatrix4(m), () => uv, [null, null]);
+        const glass = frustum(w, len, w * 0.8, len * 0.96, 0.1);
+        glass.translate(0, -0.22, 0);
+        const cnt = Array.from(glass.index.array);
+        lens.add(key, glass.applyMatrix4(m), () => [0, 0], [cnt, cnt]);
+        track.addLamp(i, lat + nr * 0.4, y + (nu ? -0.45 : 0), nr, nu, len, w, lightCol, power);
+      };
+      fix(-(e - 0.02), y0, 1, 0, 0.36, 3.2, 26);
+      fix(e - 0.02, y0, -1, 0, 0.36, 3.2, 26);
+      if (((k - 1) / lstep) % 2 === 0) fix(0, h - 0.12, 0, -1, 1.3, 2.4, 13);
+      if (st.ribs) {
+        const path = innerProfile(e - 0.2, h - 0.2, true, 0).map(([x, y]) => new THREE.Vector3(x, y, 0));
+        track.addTube(tinted(struct, ribCol), i, sweepTube(path, path.map(() => 0.34), 6, 0, 1), { share: { x: uv[0], y: uv[1], n: 0, across: 0 }, lods: false });
+      }
+    }
+  });
+}
+
+// Tronc de pyramide ouvert en haut : base large en y = 0, face étroite en y = -d.
+function frustum(w0, l0, w1, l1, d) {
+  const p = [], id = [], q = (a, b, c, e) => { const n = p.length / 3; p.push(...a, ...b, ...c, ...e); id.push(n, n + 1, n + 2, n, n + 2, n + 3); };
+  const A = [[-w0 / 2, 0, -l0 / 2], [w0 / 2, 0, -l0 / 2], [w0 / 2, 0, l0 / 2], [-w0 / 2, 0, l0 / 2]];
+  const B = [[-w1 / 2, -d, -l1 / 2], [w1 / 2, -d, -l1 / 2], [w1 / 2, -d, l1 / 2], [-w1 / 2, -d, l1 / 2]];
+  q(B[0], B[1], B[2], B[3]);
+  for (let k = 0; k < 4; k++) { const j = (k + 1) % 4; q(A[k], A[j], B[j], B[k]); }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setIndex(id);
   g.computeVertexNormals();
   return g;
 }
 
-function facadeGeometry(track, i, inner, outer) {
-  const shape = new THREE.Shape(outer.map(([x, y]) => new THREE.Vector2(x, y)));
-  shape.holes.push(new THREE.Path(inner.map(([x, y]) => new THREE.Vector2(x, y))));
-  const g = new THREE.ShapeGeometry(shape);
-  g.deleteAttribute('uv');
-  g.applyMatrix4(track.frameMatrix(i));
-  return g;
+function paintGeo(g, c) {
+  const n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
 }
 
-export function buildSections(track) {
-  if (!track.tunnels.length) return;
-  const th = track.theme;
-  const st = tunnelStyle(th);
-  const N = track.N;
-  const inners = [], shells = [], facades = [], ribs = [];
-  const lights = [];
-  const el = th.elevated;
-  track.tunnels.forEach((T, ti) => {
-    const seed = ti * 17.3;
-    const profIn = (i) => innerProfile(track.width[i] / 2 + 0.6, T.h, st.smooth, i * track.step, seed);
-    const floorRel = (i) => (el && st.shell === 'city' ? (el.blockBottom ?? el.floorY - track.py[i]) : -7);
-    const profOut = (i) => outerProfile(track.width[i] / 2 + 0.6, T.h, st.shell, i * track.step, floorRel(i));
-    inners.push(sweepProfile(track, T, profIn, false));
-    shells.push(sweepProfile(track, T, profOut, true));
-    for (const i of [T.i0, T.i1]) {
-      // façade légèrement plus large que l'ouverture pour fermer les jointures
-      const inner = innerProfile(track.width[i] / 2 + 0.6, T.h, true, 0).map(([x, y]) => [x * 1.0, y]);
-      facades.push(facadeGeometry(track, i, inner, profOut(i)));
-    }
-    // lumières et nervures
-    const n = (T.i1 - T.i0 + N) % N;
-    const lstep = Math.max(1, Math.round(st.spacing / track.step));
-    for (let k = 1; k < n; k += lstep) {
-      const i = (T.i0 + k) % N;
-      const e = track.width[i] / 2 + 0.6;
-      const Hw = Math.min(7, T.h * 0.5);
-      lights.push([i, -(e - 0.05), Hw * 0.8, 0]);
-      lights.push([i, e - 0.05, Hw * 0.8, 0]);
-      if ((k / lstep) % 2 === 0) lights.push([i, 0, T.h - 0.35, 1]);
-      if (st.ribs && (k / lstep) % 1 === 0) {
-        const path = innerProfile(e - 0.25, T.h - 0.25, true, 0).map(([x, y]) => new THREE.Vector3(x, y, 0));
-        const g = sweepTube(path, path.map(() => 0.32), 5, 0, 1);
-        g.applyMatrix4(track.frameMatrix(i));
-        ribs.push(g);
-      }
-    }
-  });
-
-  const merge = (list) => mergeColored(list);
-  const innerMat = rockMaterial(st.strata, st.top, st.bandH, { emissive: new THREE.Color(st.emissive) }, st.glow);
-  const inner = new THREE.Mesh(merge(inners), innerMat);
-  inner.name = 'tunnels';
-  track.group.add(inner);
-  const shellMat = st.shell === 'city' && th.facade
-    ? facadeMaterial(th.facade, { side: THREE.DoubleSide })
-    : st.shell === 'box' && st.shellStrata
-      ? rockMaterial(st.shellStrata, st.shellTop, 3, { side: THREE.DoubleSide })
-      : rockMaterial(th.strata, th.plateau, th.bandH || 7.5, { side: THREE.DoubleSide }, th.glow);
-  track.group.add(new THREE.Mesh(merge(shells), shellMat));
-  track.group.add(new THREE.Mesh(merge(facades), shellMat));
-  if (ribs.length) track.group.add(new THREE.Mesh(merge(ribs), toon({ color: st.ribs })));
-
-  // rangées de lumières : repères qui défilent à toute vitesse
-  const wallGeo = new THREE.BoxGeometry(0.35, 0.28, 3.2);
-  const ceilGeo = new THREE.BoxGeometry(1.4, 0.18, 2.4);
-  const lm = new THREE.MeshBasicMaterial({ color: st.light });
-  const walls = new THREE.InstancedMesh(wallGeo, lm, lights.length);
-  const ceils = new THREE.InstancedMesh(ceilGeo, lm, lights.length);
-  let nw = 0, nc = 0;
-  for (const [i, lat, y, kind] of lights) {
-    const m = track.frameMatrix(i, lat, y);
-    if (kind === 0) walls.setMatrixAt(nw++, m);
-    else ceils.setMatrixAt(nc++, m);
-  }
-  walls.count = nw; ceils.count = nc;
-  track.group.add(walls, ceils);
-}
+// Vue d'une Part qui peint tout ce qu'on y ajoute d'une couleur unie.
+const tinted = (part, color) => ({ grid: (o) => part.grid({ ...o, color: (r, c, col) => col.copy(color) }) });
