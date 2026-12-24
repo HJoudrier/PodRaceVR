@@ -341,9 +341,16 @@ function onXREnd() {
 // ------------------------------------------------------------------ hangar
 function disposeShowroom() {
   if (!showroom) return;
-  scene.remove(showroom.pod.root);
-  scene.remove(showroom.pod.shadow);
-  showroom.pod.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  freePod(showroom.pod);
+}
+
+// Retire un glisseur de la scène et libère sa mémoire graphique (les textures et matériaux partagés restent).
+function freePod(pod) {
+  const free = (o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material && !Array.isArray(o.material) && !o.material.userData.shared) o.material.dispose();
+  };
+  for (const root of [pod.root, pod.shadow]) if (root) { scene.remove(root); root.traverse(free); }
 }
 
 function setShowroomPod(id) {
@@ -372,7 +379,7 @@ function updateMenu(dt) {
   const narrow = window.innerWidth < 1000;
   const R = narrow ? 26 : 22;
   camera.position.set(c.x + Math.sin(a) * R, c.y + 6, c.z + Math.cos(a) * R);
-  camera.lookAt(c.x, c.y - (narrow ? 6 : 3.2), c.z);
+  camera.lookAt(c.x, c.y - (narrow ? 6 : 0.8), c.z);
   camera.fov = 50;
   camera.updateProjectionMatrix();
 }
@@ -399,7 +406,9 @@ function endRace() {
   if (!race) return;
   cockpitHud.detach();
   if (dolly.parent) dolly.parent.remove(dolly);
+  const pods = race.racers.map((r) => r.model);
   race.dispose();
+  pods.forEach(freePod);
   race = null;
   audio.stopRace();
   raiders.reset();

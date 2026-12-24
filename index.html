@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#2a170b">
+  <meta name="theme-color" content="#0b0d11">
   <title>HoverRush VR</title>
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
@@ -29,6 +29,7 @@
       <p class="sub" id="menu-sub">Oumzara — Boucle des Dunes</p>
     </header>
     <div class="cols">
+      <div class="col-left">
       <section class="panel">
         <h2>Glisseur</h2>
         <div id="pod-list" class="pod-grid"></div>
@@ -42,7 +43,8 @@
         <p class="hint">Baisser une caractéristique libère un point à réinvestir ailleurs.
           La <b>robustesse</b> réduit les dégâts des chocs et des tirs de pillards.</p>
       </section>
-      <section class="panel">
+      </div>
+      <section class="panel panel-race">
         <h2>Course</h2>
         <div class="track-current" id="track-current" role="button" tabindex="0" aria-label="Choisir le circuit">
           <canvas id="track-mini" width="240" height="160"></canvas>
@@ -52,18 +54,20 @@
             <div class="track-meta" id="track-meta"></div>
           </div>
         </div>
-        <button id="btn-tracks" class="big alt">🪐 CHOISIR LE CIRCUIT</button>
+        <button id="btn-tracks" class="big alt">Choisir le circuit</button>
         <div id="race-opts"></div>
-        <button id="btn-start" class="big">LANCER LA COURSE</button>
-        <button id="btn-vr" class="big vr" disabled>COURIR EN VR</button>
+        <div class="panel-actions">
+          <button id="btn-start" class="big">Lancer la course</button>
+          <button id="btn-vr" class="big vr" disabled>Courir en VR</button>
+        </div>
         <p id="vr-note" class="hint"></p>
       </section>
     </div>
     <!-- bouton toujours visible sur petit écran (téléphone) -->
-    <div id="quick-start"><button id="btn-start2" class="big">▶ LANCER LA COURSE</button></div>
+    <div id="quick-start"><button id="btn-start2" class="big">Lancer la course</button></div>
     <footer class="menu-foot">
       <button id="btn-help" class="small">Commandes</button>
-      <span class="credit">Jeu indépendant — rendu cartoon, sons synthétisés.</span>
+      <span class="credit">Jeu indépendant, sons synthétisés.</span>
     </footer>
   </div>
 
@@ -115,9 +119,9 @@
             <li>Tenez le téléphone en <b>paysage</b> (plein écran automatique)</li>
             <li><b>Joystick</b> : glissez le pouce gauche à gauche / à droite</li>
             <li><b>Inclinaison</b> : tournez le téléphone comme un volant</li>
-            <li>GAZ / FREIN / BOOST / 🔧 RÉPARER : maintenir</li>
+            <li>GAZ / FREIN / BOOST / RÉPARER : maintenir</li>
             <li>Glissez le pouce de GAZ vers FREIN sans le lever</li>
-            <li>⟳🔧 système à réparer · ↺ se replacer · 🎥 caméra · ⏸ pause</li>
+            <li>En haut de l'écran : système à réparer, se replacer, caméra, pause</li>
             <li>Option « Accélérateur automatique » pour jouer d'un pouce</li>
           </ul>
         </div>
@@ -153,7 +157,7 @@
   <div id="hud" class="hidden">
     <div class="hud-tl">
       <div class="hud-pos"><span id="hud-pos">1</span><span id="hud-poscount">/6</span></div>
-      <div id="hud-lap" class="hud-lap">TOUR 1/3</div>
+      <div id="hud-lap" class="hud-lap">Tour 1/3</div>
     </div>
     <div class="hud-tr">
       <div id="hud-time" class="hud-time">0:00.000</div>
@@ -163,7 +167,7 @@
     <div class="hud-bc">
       <div class="hud-speed"><span id="hud-speed">0</span><small>km/h</small></div>
       <div class="hud-bar"><div id="hud-speedbar"></div></div>
-      <div class="hud-heat-wrap"><span>SURCHAUFFE</span><div class="hud-bar heat"><div id="hud-heat"></div></div></div>
+      <div class="hud-heat-wrap"><span>Surchauffe</span><div class="hud-bar heat"><div id="hud-heat"></div></div></div>
     </div>
     <div class="hud-bl">
       <div id="hud-damage"></div>
@@ -175,30 +179,30 @@
       <div id="hud-msgsub"></div>
     </div>
     <div id="hud-alert"></div>
-    <div id="hud-wrongway">MAUVAIS SENS</div>
+    <div id="hud-wrongway">Mauvais sens</div>
     <div id="hud-flash"></div>
   </div>
 
   <!-- Commandes tactiles (téléphone / tablette) -->
   <div id="touch" class="hidden">
     <div class="t-stick-zone">
-      <div class="t-stick-hint">◀ DIRECTION ▶</div>
+      <div class="t-stick-hint">DIRECTION</div>
       <div class="t-stick-base"><div class="t-stick-knob"></div></div>
     </div>
     <div class="t-btn t-throttle" data-act="throttle">GAZ</div>
     <div class="t-btn t-brake" data-act="brake">FREIN</div>
     <div class="t-btn t-boost" data-act="boost">BOOST</div>
-    <div class="t-btn t-repair" data-act="repair">🔧<small>RÉPARER</small></div>
+    <div class="t-btn t-repair" data-act="repair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 5.6L3 17.6 6.4 21l5.7-5.7a4.5 4.5 0 0 0 5.6-6l-2.9 2.9-2.9-.8-.8-2.9z"/></svg><small>RÉPARER</small></div>
     <div class="t-top">
-      <div class="t-small" data-tap="cycle" aria-label="Système à réparer">⟳🔧</div>
-      <div class="t-small" data-tap="reset" aria-label="Se replacer sur la piste">↺</div>
-      <div class="t-small" data-tap="camera" aria-label="Caméra">🎥</div>
-      <div class="t-small" data-tap="pause" aria-label="Pause">⏸</div>
+      <div class="t-small" data-tap="cycle" aria-label="Système à réparer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 4v4h-4M20 15a8 8 0 0 1-14 3l-2-2M4 20v-4h4"/></svg></div>
+      <div class="t-small" data-tap="reset" aria-label="Se replacer sur la piste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/></svg></div>
+      <div class="t-small" data-tap="camera" aria-label="Caméra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 11l6-3v8l-6-3"/></svg></div>
+      <div class="t-small" data-tap="pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></div>
     </div>
   </div>
   <div id="rotate-hint">
     <div class="dialog">
-      <div class="rotate-icon">📱 ↻</div>
+      <div class="rotate-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v18H7zM11 18h2"/></svg></div>
       <p>Tournez le téléphone en <b>mode paysage</b> pour piloter.</p>
       <button id="rotate-ok" class="small">Continuer en portrait</button>
     </div>
