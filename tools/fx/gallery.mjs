@@ -34,9 +34,11 @@ await page.evaluate(async ({ quality, W, H, pick }) => {
   window.__pod.renderer.setAnimationLoop(null);
   setTier(quality);
   document.body.innerHTML = ''; document.body.style.margin = 0;
-  const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  R.setSize(W, H); document.body.appendChild(R.domElement); R.domElement.style.cssText = 'position:fixed;inset:0';
-  R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 0.9; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+  // moteur du jeu (ses blocs d'uniforms sont partagés par les matériaux) ; l'image rendue est recopiée dans un canevas 2D
+  const R = window.__pod.renderer, view = document.createElement('canvas');
+  view.width = W; view.height = H; view.style.cssText = 'position:fixed;inset:0'; document.body.appendChild(view);
+  R.setRenderTarget(null); R.setPixelRatio(1); R.setSize(W, H);
+  if (R.toneMapping === THREE.NoToneMapping) R.toneMapping = THREE.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
   // ciel de studio extérieur : dôme dégradé, soleil bas, sol sable
   const sun = new THREE.Vector3(-0.55, 0.62, 0.45).normalize();
   const dome = (disc) => new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { s: { value: sun } },
@@ -83,7 +85,7 @@ await page.evaluate(async ({ quality, W, H, pick }) => {
     let t0 = time;
     step(2); R.render(s, cam); await wait(900); t0 = time;
     step(o.steps ?? 40);
-    R.info.autoReset = true; R.render(s, cam);
+    R.info.autoReset = true; R.render(s, cam); view.getContext('2d').drawImage(R.domElement, 0, 0);
     const res = { calls: R.info.render.calls, tris: R.info.render.triangles };
     if (o.count) res.pods = pods.map(([pod, , p]) => { const l = []; pod.root.traverseVisible((m) => { if (m.isMesh) l.push(Math.round(m.geometry.index.count / 3 * (m.geometry.instanceCount > 0 && isFinite(m.geometry.instanceCount) ? m.geometry.instanceCount : 1))); }); return (p.id || pick) + ':' + l.join('+'); });
     const all = []; s.traverse((m) => { if (m.geometry) all.push(m.geometry); }); all.forEach((g) => g.dispose());

@@ -284,7 +284,7 @@ export class Race {
       this.audio.land(k, racer.surface);
       haptics.play('land', k);
     }
-    this.effects.impactDust(new THREE.Vector3(racer.pos.x, racer.groundY + 0.3, racer.pos.z));
+    this.effects.landing(_v2.set(racer.pos.x, racer.groundY + 0.3, racer.pos.z), racer.vel, clamp(vImpact / 32, 0, 1)); // lot VFX : couronne de poussière
     this.checkDestroyed(racer);
   }
 

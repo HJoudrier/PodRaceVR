@@ -114,8 +114,8 @@ const FRAG = `
         float core = exp(-r * r * 7.0) * fall * fall, sheath = exp(-r * r * 2.2) * fall * (0.55 + 0.9 * n);
         col += (hot * (core * 1.5 + dia * (3.0 + 3.0 * uState.z)) + body * max(0.0, sheath) * 1.7) * smoothstep(1.25, 0.85, r);
       }
-      col *= ds / R * vK.y * 1.9;
-      col /= 1.0 + 0.36 * max(col.r, max(col.g, col.b));   // vue dans l'axe : le gaz sature sans tout blanchir
+      col *= ds / R * vK.y * 2.6;
+      col /= 1.0 + 0.24 * max(col.r, max(col.g, col.b));   // vue dans l'axe : le gaz sature sans tout blanchir
     } else if (vK.x < 1.5) {
       float v = abs(vUv2.y);
       col = (vec3(0.8, 0.92, 1.0) * exp(-v * v * 420.0) * 22.0 + uArcCol * (exp(-v * v * 40.0) * 3.2 + pow(max(0.0, 1.0 - v), 3.0) * 0.55)) * vK.y;
@@ -226,9 +226,10 @@ const JET_FRAG = `
       float r = length(p.xy) / w;
       float den = clamp((1.12 - r) * 1.5 + (n - 0.62) * (1.3 + 3.2 * z), 0.0, 1.0) * smoothstep(1.0, 0.6, z + (0.5 - n) * 0.5) * smoothstep(-0.05, 0.9, h);
       float a = 1.0 - exp(-den * ds * 0.95), heat = clamp(den * 0.75 + (n - 0.6) * 1.5 - z * 0.45 + 0.28, 0.0, 1.0);
-      vec3 e = mix(mix(vEdge * vEdge * 0.7, vEdge * 1.15, smoothstep(0.0, 0.5, heat)), vCore, smoothstep(0.45, 1.0, heat)) * (0.35 + 0.9 * heat + 1.1 * heat * heat * heat);
+      vec3 e = mix(mix(vEdge * vEdge * 0.7, vEdge * 1.15, smoothstep(0.0, 0.5, heat)), vCore, smoothstep(0.62, 1.1, heat)) * (0.3 + 0.8 * heat + 0.9 * heat * heat * heat);
       col += e * a * tr; tr *= 1.0 - a * 0.85;
     }
+    col /= 1.0 + 0.3 * max(col.r, max(col.g, col.b));
     gl_FragColor = vec4(col * vJ.z, 1.0);
     #include <tonemapping_fragment>
     gl_FragColor.a = (1.0 - tr) * vJ.z;

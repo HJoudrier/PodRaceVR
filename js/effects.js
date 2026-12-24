@@ -7,7 +7,7 @@ import { debris } from './gfx/fx/debris.js';
 import { dynLights } from './gfx/lights.js';
 import { T } from './gfx/tier.js';
 
-const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _c = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
+const _p = new THREE.Vector3(), _c = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
 
 export class Effects {
   constructor(scene) {
@@ -76,25 +76,20 @@ export class Effects {
 
   smoke(pos, vel, dark = 0.5) { this.parts.play(dark > 0.5 ? 'smoke' : 'haze', pos, this.opt(pos.y - 1.6, vel, 1, 0.75 + dark * 0.4)); }
 
-  // Panache derrière les réacteurs : bouffées, tourbillons de sillage, gravillons soulevés hors piste
+  // Panache derrière les réacteurs : bouffées, tourbillons de sillage, gravillons soulevés hors piste ;
+  // à basse vitesse, c'est la couronne rasante du souffle des répulseurs
   dust(pos, vel, amount = 1) {
     const r = Math.random(), o = this.opt(pos.y - 0.25, vel, 1, 0.75 + amount * 0.25);
     o.alpha = Math.min(1, 0.55 + amount * 0.4);
-    this.parts.play(r < 0.24 ? 'vortex' : 'dust', pos, o);
+    this.parts.play(vel.lengthSq() < 1600 ? 'downwash' : r < 0.24 ? 'vortex' : 'dust', pos, o);
     if (amount > 1 && r > 0.4) this.parts.play('grit', pos, this.opt(pos.y - 0.25, vel, 2));
   }
 
-  // Souffle des répulseurs sur le sol : couronne rasante, visible à basse vitesse
-  downwash(pos, vel, k = 1) { const o = this.opt(pos.y, vel); o.alpha = k; this.parts.play('downwash', pos, o); }
-  steam(pos, vel) { this.parts.play('steam', pos, this.opt(pos.y - 1.6, vel)); }
-
   // Impact au sol ; à la surface de l'eau, c'est une gerbe
-  impactDust(pos) {
-    const t = this.track;
-    if (t && t.theme.water && !t.theme.water.lava && t.waterLevel !== null && pos.y < t.waterLevel + 0.8) this.splash(pos);
-    else this.parts.play('impact', pos, this.opt(pos.y - 0.2));
-  }
-  landing(pos, vel, k = 1) { this.parts.play('landing', pos, this.opt(pos.y - 0.2, vel, k)); }
+  onWater(pos) { const t = this.track; return !!t && !!t.theme.water && !t.theme.water.lava && t.waterLevel !== null && pos.y < t.waterLevel + 0.8; }
+  impactDust(pos) { if (this.onWater(pos)) this.splash(pos); else this.parts.play('impact', pos, this.opt(pos.y - 0.2)); }
+  // Réception d'un saut : couronne de poussière chassée par le coussin d'air. k = violence (0..1)
+  landing(pos, vel, k = 1) { if (this.onWater(pos)) this.splash(pos); else this.parts.play('landing', pos, this.opt(pos.y - 0.2, vel, 0.35 + 0.65 * k)); }
   splash(pos) { this.parts.play('splash', pos, this.opt(pos.y - 0.4, null, 0.6)); }
 
   // Choc contre un rocher : éclats, gravillons, poussière. n = nombre d'éclats
@@ -130,7 +125,7 @@ export class Effects {
 
   // Brûlure au sol : décalcomanie si le lot MAT la fournit, sinon particule couchée de longue durée
   scorch(pos, size) {
-    if (this.decals && T.decals) { this.decals.add('brulure', _d.copy(pos), UP, size * 1.6, Math.random() * 6.28, 40); return; }
+    if (this.decals && T.decals) { this.decals.add('brulure', pos, UP, size * 1.6, Math.random() * 6.28, 40); return; }
     this.parts.spawn(SCORCH, pos.x, pos.y, pos.z, 0, 0, 0, 24, size / 2.8, pos.y - 0.3, 1, 1, 1, 1);
   }
 
