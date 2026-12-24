@@ -1,6 +1,6 @@
 # HoverRush VR
 
-Course de glisseurs en 3D, style cartoon (cel shading), jouable dans le navigateur (ordinateur, **téléphone, tablette**)
+Course de glisseurs en 3D au rendu réaliste (PBR, éclairage précalculé), jouable dans le navigateur (ordinateur, **téléphone, tablette**)
 **et en réalité virtuelle sur Meta Quest 3** (WebXR, directement dans le navigateur du casque).
 HTML + CSS + JavaScript, sans étape de build.
 
@@ -49,7 +49,7 @@ HTML + CSS + JavaScript, sans étape de build.
 - **Flou de mouvement** (option *Flou de vitesse* : Aucun / Léger / Normal / Fort) : flou radial centré sur le point vers
   lequel on fonce, nul au centre et de plus en plus fort vers les bords et avec la vitesse (encore plus en boost).
   Votre glisseur et le cockpit restent nets : seul le décor qui défile est flouté. Il est désactivé en VR, où un flou plein
-  écran provoque de l'inconfort et coûte cher ; le réglage allonge en revanche les traînées de vitesse, aussi en VR.
+  écran provoque de l'inconfort et coûte cher.
 - **8 glisseurs** aux formes et caractéristiques différentes ; jusqu'à 7 adversaires pilotés par l'IA.
 - **Atelier de réglage** : accélération, vitesse max, maniabilité, freinage, robustesse (armure).
   3 points libres, et on peut baisser une caractéristique pour en renforcer une autre.
@@ -87,7 +87,7 @@ sur iPhone, tournez simplement le téléphone).
 - Option **Accélérateur automatique** : le glisseur accélère tout seul (freiner coupe les gaz), pratique en mode inclinaison
   ou pour jouer d'une main.
 - Le téléphone vibre lors des chocs et des tirs (Android).
-- Option **Qualité** (Auto / Basse / Moyenne / Haute) : résolution de rendu et densité des effets.
+- Option **Qualité** (Auto / Basse / Moyenne / Haute / Ultra) : textures, ombres, effets et densité du décor.
   *Auto* choisit *Moyenne* sur téléphone ; passez en *Basse* si le jeu saccade.
 
 ### Sur Meta Quest 3
@@ -132,37 +132,74 @@ le réacteur gauche fait tourner à droite et inversement.
 - Vignette de confort optionnelle qui resserre le champ de vision dans les virages serrés et les frottements.
 - Fréquence d'affichage réglable (72 / 90 / 120 Hz), rendu fovéal fixe activé.
 
+## Rendu
+
+Tout ce qui ne bouge pas est calculé à l'avance ; en course, l'appareil ne calcule que ce qui bouge.
+
+- **Précalculé** : rebonds de lumière, ombres du soleil et occlusion du décor (`assets/bake/`), textures compressées pour la carte
+  graphique (`assets/textures/`), planches de fumée et de feu (`assets/fx/`), ciel, reflets et arbres lointains (au chargement).
+- **En course** : ombres des glisseurs, lumières brèves, particules, eau, vent, post-traitement.
+
+| Palier | Pour | Particularités | Budget (appels / triangles) |
+|---|---|---|---|
+| basse | téléphone d'entrée de gamme | aucune passe plein écran, matériaux simplifiés | 90 / 200 000 |
+| moyenne | téléphone récent | halo lumineux et une passe finale | 130 / 380 000 |
+| vr | casque autonome (choisi automatiquement) | aucune passe plein écran, étalonnage dans les matériaux | 110 / 350 000 |
+| haute | ordinateur | ombres en cascade, occlusion ambiante, rayons de lumière | 260 / 900 000 |
+| ultra | carte graphique dédiée | relief en parallaxe, reflets en espace écran, TAA | 400 / 1 600 000 |
+
+La résolution s'ajuste seule pour tenir la cadence. Options d'adresse : `?perf` (mesures à l'écran), `?tier=vr` (palier imposé),
+`?tone=aces`, `?heure=aube|jour|soir|nuit` (sans l'éclairage précalculé), `?bakeview` (éclairage seul).
+
+Le statut de chaque technique est dans [docs/rendu/LISTE.md](docs/rendu/LISTE.md), les règles communes dans
+[docs/rendu/CONTRAT.md](docs/rendu/CONTRAT.md).
+
+### Outils (Node 22 ; Python 3 et numpy pour les textures)
+
+Après toute modification d'un tracé, d'un thème, du relief ou d'un décor, recalculer l'éclairage (environ 30 s par circuit sur 4 cœurs) :
+
+```bash
+node tools/bake/bake.mjs --tracks oumzara
+```
+
+```bash
+node tools/bake/bake.mjs --all
+```
+
+Captures et mesures (nécessite Playwright) :
+
+```bash
+node tools/shot.mjs --out shots --tracks oumzara --quality haute
+```
+
 ## Architecture
 
 ```
 index.html            interface (hangar, HUD, pause, résultats)
-css/style.css         style cartoon de l'interface
-lib/                  three.js r170 (MIT) embarqué, fonctionne hors ligne
-js/main.js            rendu, boucle de jeu, caméras, menus, session WebXR
-js/tracks/oumzara.js circuit de Oumzara (points de contrôle dessinés à la main)
-js/tracks/planets.js  les 15 autres planètes (paramètres du tracé + thème)
-js/tracks/common.js   thème par défaut, fusion des thèmes, générateur de tracés, arches et rochers automatiques
-js/tracks/index.js    catalogue des circuits et aperçus pour le menu
-js/materials.js       matériaux calculés dans le shader : strates rocheuses (veines de lave), façades à fenêtres
-js/props.js           décors procéduraux (arbres, champignons, flèches, cristaux, immeubles, épaves, nuages...)
-js/weather.js         météo autour du pilote et trafic aérien
-js/sections.js        géométrie des tunnels et souterrains (parois, lumières, nervures, collines, façades)
-js/hazards.js         jets de flammes et geysers (cycle, collisions, évitement par l'IA)
-js/postfx.js          flou de mouvement radial
-js/track.js           spline, géométrie de la piste, falaises, arches, requêtes de position sur la piste
-js/environment.js     ciel (soleils, étoiles, planète géante), dunes, mesas, montagnes, rochers, tribunes et portique de départ
-js/podModel.js        modèles procéduraux des glisseurs et leur animation
-js/racer.js           physique du joueur, pilotage de l'IA, collisions avec le décor
+css/style.css         style de l'interface
+lib/                  three.js r170 (MIT) et transcodeur Basis (Apache 2.0) embarqués, fonctionne hors ligne
+js/main.js            boucle de jeu, chargement, menus, session WebXR
+js/gfx/tier.js        paliers graphiques et budgets
+js/gfx/shared.js      uniforms partagés (soleil, ciel, vent, humidité...)
+js/gfx/materials/     matériau PBR, couches de textures, décalcomanies
+js/gfx/bake.js        lecture de l'éclairage précalculé (carte et sondes)
+js/gfx/atmosphere/    ciel physique, brume, nuages, reflets d'environnement, océan
+js/gfx/geo/           modèles de décor, niveaux de détail, imposteurs, herbe, visibilité
+js/gfx/fx/            glisseurs, pilotes, flammes, particules, débris
+js/gfx/post/          pipeline HDR, tone mapping, résolution dynamique, panneau ?perf
+js/gfx/shadows.js     ombres dynamiques (cascades, capsules)
+js/gfx/lights.js      réserve de lumières dynamiques
+js/world/             ciel, eau, terrain, répartition des décors, zone de départ
+js/track.js           spline, géométrie de la piste et des falaises, requêtes de position
+js/sections.js        tunnels et souterrains
+js/tracks/            circuits, thèmes des 16 planètes, générateur de tracés
+js/podModel.js        glisseurs ; js/raiders.js : pillards ; js/hazards.js : jets de flammes
+js/racer.js           physique du joueur, pilotage de l'IA ; js/race.js : déroulement de la course
 js/damage.js          systèmes, avaries, incendies, réparation
-js/raiders.js         pillards et tirs
-js/race.js            grille, compte à rebours, tours, collisions entre glisseurs, classement
-js/effects.js         particules, lignes de vitesse
-js/audio.js           sons synthétisés (WebAudio)
-js/input.js           clavier, manette, écran tactile, manettes Quest
-js/touch.js           commandes tactiles (joystick flottant, inclinaison, boutons)
-js/hud.js             HUD écran et HUD du cockpit (VR)
-js/ui.js              hangar : choix du glisseur, réglages, options
-js/config.js          glisseurs, pilotes, équilibrage, réglages par défaut
+js/camera.js          caméra ; js/feel/ : haptique, tampon d'entrées, courbes, audio synthétisé
+js/audio.js           mixage et scène sonore
+js/input.js, touch.js commandes ; js/hud.js, ui.js : affichage et menus ; js/config.js : équilibrage et réglages
+tools/                précalcul (bake), textures, effets, tests et captures
 ```
 
 Pour ajouter un circuit, ajoutez une entrée dans `js/tracks/planets.js` : un `layout` (graine, rayon, harmoniques
@@ -173,6 +210,4 @@ thème par défaut (`js/tracks/common.js`) : ciel, soleils, planète dans le cie
 barrières, strates des falaises, façades, décors, météo, trafic, couleurs des tireurs. On peut aussi donner
 directement des `points` dessinés à la main, comme pour Oumzara.
 
-Performances visées pour le Quest 3 : moins de 150 appels de rendu par œil et 180 000 à 450 000 triangles selon le
-circuit (densité du décor réduite en qualité Moyenne/Basse), pas d'ombres dynamiques ni de post-traitement
-(l'aspect cartoon vient de `MeshToonMaterial` et de contours par coque inversée).
+Précalculer ensuite l'éclairage du nouveau circuit (voir *Outils*) ; sans fichier, le jeu utilise un éclairage neutre.
