@@ -20,6 +20,9 @@ import { T, setTier } from './gfx/tier.js';
 import { G } from './gfx/shared.js';
 import { dynLights } from './gfx/lights.js';
 import { bake } from './gfx/bake.js';
+import { preloadTextures, texturesReady, setCloudShadow } from './gfx/materials/index.js';
+import { decals } from './gfx/materials/decals.js';
+import { cloudShadowTexture } from './gfx/atmosphere/clouds.js';
 import { dynShadows, shadowReceiver } from './gfx/shadows.js';
 import { toneMap } from './gfx/post/tonemap.js';
 import { Pipeline } from './gfx/post/pipeline.js';
@@ -53,6 +56,8 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local');
 document.body.appendChild(renderer.domElement);
+setCloudShadow(cloudShadowTexture);
+preloadTextures(renderer); // transcodeur + couches demandées ; ne bloque jamais
 toneMap.install(renderer, params.get('tone') || 'agx'); // ?tone=aces : autre opérateur, même étalonnage
 
 const pipeline = new Pipeline(renderer);
@@ -180,6 +185,8 @@ async function buildWorld(id) {
   toneMap.setGrade(def.theme.grade);
   track = new Track(def);
   scene.add(track.build());
+  scene.add(decals.build());
+  effects.decals = decals;
   await progress(0.4, 'Relief et décor');
   env = new Environment(scene, track, { density: T.density }).build();
   bake.checkTerrain(env); // prévient en console si le précalcul date d'un autre relief
@@ -188,6 +195,8 @@ async function buildWorld(id) {
   hazards = new Hazards(scene, track, effects, audio).build();
   if (hud) hud.setTrack(track);
   applyQuality();
+  await progress(0.7, 'Textures');
+  await texturesReady(); // rend la main après 6 s au plus
 }
 
 // Compile tous les shaders et envoie géométries et textures à la carte graphique derrière l'écran de chargement :

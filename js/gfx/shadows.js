@@ -194,7 +194,7 @@ class DynamicShadows {
     shadowUniforms.hrShadowMap.value = null; shadowUniforms.hrShadowZ.value = null;
   }
 
-  ensure() {
+  ensure(renderer) {
     const pcss = T.name === 'ultra', key = T.cascades + '|' + T.shadowMap + '|' + pcss;
     if (key === this.key) return;
     this.dispose();
@@ -218,6 +218,7 @@ class DynamicShadows {
     this.scene.overrideMaterial = mat;
     shadowUniforms.hrShadowMap.value = depth;
     shadowUniforms.hrShadowZ.value = pcss ? this.rt.texture : null;
+    renderer.initRenderTarget(this.rt); // une carte d'ombre jamais rendue ferait échouer tous les dessins
   }
 
   // Écrit les capsules des glisseurs les plus proches de la caméra : [réacteur gauche, réacteur droit, cockpit].
@@ -247,7 +248,7 @@ class DynamicShadows {
 
   // À appeler avant le rendu de la scène.
   update(renderer, camera, racers) {
-    this.ensure();
+    this.ensure(renderer);
     camera.getWorldPosition(_c);
     for (const r of this.roots) r.updateMatrixWorld();
     this.writeCapsules(racers, _c);

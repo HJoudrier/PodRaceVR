@@ -45,6 +45,8 @@ for (const id of tracks) {
   page.on('response', (r) => { if (r.status() >= 400 && !/favicon/.test(r.url())) errs.push(r.status() + ' ' + r.url()); });
   // hasard déterministe : deux captures du même code sont comparables
   await page.addInitScript(() => { let a = 7; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; });
+  // circuit et qualité réglés avant le chargement : un seul circuit construit, au bon palier
+  await page.addInitScript(({ k, v }) => localStorage.setItem(k, JSON.stringify(v)), { k: 'hoverrush-settings-v1', v: { trackId: id, quality, camera: view === 'cockpit' ? 'cockpit' : 'chase', dynRes: false } });
   await page.goto(base);
   await page.waitForFunction(() => window.__pod && window.__pod.mode === 'menu', null, { timeout: 240000 });
   await page.evaluate(({ quality, id, view }) => {
