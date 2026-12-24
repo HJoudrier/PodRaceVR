@@ -64,7 +64,7 @@ export class ImpostorAtlas {
           float iv = (aImp.x + uv.y) / uRowN;
           vImpUv = vec4((f0 + uv.x) / ${FRAMES}.0, iv, (f1 + uv.x) / ${FRAMES}.0, iv);
           vImpT = aTint;
-          vImpF = vec3(smoothstep(0.2, 0.8, fr - f0), min(smoothstep(aImp.z * 0.84, aImp.z * 0.97, impD), 1.0 - smoothstep(aImp.w * 0.86, aImp.w, impD)), aImp.y);`);
+          vImpF = vec3(smoothstep(0.2, 0.8, fr - f0), min(smoothstep(aImp.z * 0.84, aImp.z * 0.97, impD), 1.0 - smoothstep(aImp.w * 0.95, aImp.w, impD)), aImp.y);`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
           uniform sampler2D tImpA; uniform sampler2D tImpN;
@@ -75,7 +75,9 @@ export class ImpostorAtlas {
           ${blend ? `vec4 impA = mix(texture2D(tImpA, vImpUv.xy), texture2D(tImpA, vImpUv.zw), vImpF.x);
           impN = mix(texture2D(tImpN, vImpUv.xy), texture2D(tImpN, vImpUv.zw), vImpF.x);`
     : `vec2 impUv = fract(ign * 7.31) < vImpF.x ? vImpUv.zw : vImpUv.xy;
-          vec4 impA = texture2D(tImpA, impUv); impN = texture2D(tImpN, impUv);`}
+          // dérivées de la coordonnée continue : le saut d'un azimut à l'autre ferait lire les derniers mipmaps (pixels noirs)
+          vec2 impX = dFdx(vImpUv.xy), impY = dFdy(vImpUv.xy);
+          vec4 impA = textureGrad(tImpA, impUv, impX, impY); impN = textureGrad(tImpN, impUv, impX, impY);`}
           if (vImpF.y <= ign) discard;
           diffuseColor.rgb *= impA.rgb * impA.rgb * mix(vec3(1.0), vImpT, impN.a);
           diffuseColor.a = impA.a;`)

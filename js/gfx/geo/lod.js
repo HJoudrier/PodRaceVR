@@ -32,7 +32,8 @@ export class InstanceField {
     else if (variant.errs) for (let k = 1; k < L; k++) rel.push(Math.max(1.2, variant.errs[k] * 430 * T.lodBias) * (def.sizeK || 1));
     else for (let k = 1; k < L; k++) rel.push((D * 0.45) / size);
     const R = def.radius > 0.6 ? 1 : 0.75;
-    const far = def.alwaysFar ? 1e9 : Math.min(this.fogFar * 1.02, Math.max(90, size * R * 330 * Math.sqrt(T.lodBias)));
+    // un imposteur coûte deux triangles : il va jusqu'à la brume, où sa disparition ne se voit pas
+    const far = def.alwaysFar ? 1e9 : Math.min(this.fogFar * 1.02, Math.max(90, size * R * (def.impostor ? 900 : 330 * Math.sqrt(T.lodBias))));
     if (def.lodUniform) def.lodUniform.value = rel[0];
     const s = { n, L, rel, far, data, imp: -1, lists: [], stamp: 0 };
     // rangée par cellule : les instances d'une cellule sont contiguës
