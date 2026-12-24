@@ -45,11 +45,11 @@ const ROCK_BASE = /* glsl */`
 const ROCK_POST = /* glsl */`
 {
   float e = smoothstep( 0.62, 0.25, S.h );
-  totalEmissiveRadiance += hrGlowC * hrGlow * 6.0 * ( 0.45 + 2.2 * e * e );
+  totalEmissiveRadiance += hrGlowC * hrGlow * 6.0 * ( 0.75 + 0.9 * e * e );
 }`;
 
 export function rockMaterial(strata, top, bandH = 7, extra = {}, glow = null) {
-  const mean = average(strata), cols = strata.map((c) => albedo(c, glow ? null : mean, 0.72));
+  const mean = average(strata), cols = strata.map((c) => glow ? albedo(c, null, 1, 0.98) : albedo(c, mean, 0.72));
   while (cols.length < 8) cols.push(cols[cols.length % strata.length].clone());
   const g = new Array(8).fill(0);
   if (glow) glow.forEach((v, i) => { if (i < 8) g[i] = v; });
@@ -76,7 +76,7 @@ const FACADE_BASE = /* glsl */`
   vec2 fp = xf ? vHrW.zy : vHrW.xy;
   hrFt = xf ? vec3( 0.0, 0.0, 1.0 ) : vec3( 1.0, 0.0, 0.0 );
   vec2 c = fp / uWinSize, id = floor( c ), q = c - id, aa = min( fwidth( c ), vec2( 0.5 ) );
-  float far = smoothstep( 0.22, 0.5, max( aa.x, aa.y ) );        // cellule plus petite que le pixel : valeur moyenne
+  float far = smoothstep( 0.3, 0.7, max( aa.x, aa.y ) );        // cellule plus petite que le pixel : valeur moyenne
   float h = hrHash( id + ( xf ? 17.0 : 0.0 ) ), h2 = hrHash( id * 1.7 + 5.3 );
   float win = mix( hrBox( q, vec2( 0.16, 0.24 ), vec2( 0.84, 0.82 ), aa ), 0.39, far ) * ( 1.0 - roof );
   float pane = win * mix( hrBox( q, vec2( 0.185, 0.265 ), vec2( 0.815, 0.795 ), aa ) * smoothstep( 0.008, 0.008 + aa.x, abs( q.x - 0.5 ) - 0.006 ), 0.92, far );
@@ -86,7 +86,8 @@ const FACADE_BASE = /* glsl */`
   float drip = smoothstep( 0.24, 0.02, q.y ) * smoothstep( 0.08, 0.22, q.x ) * smoothstep( 0.92, 0.78, q.x ) * ( 0.4 + 0.6 * h2 ) * ( 1.0 - far ) * ( 1.0 - roof );
   vec3 wall = uWall * ( 0.90 + 0.20 * mix( hrHash( floor( c * vec2( 0.5, 0.25 ) ) ), 0.5, far ) ) * ( 1.0 - 0.55 * joint ) * ( 1.0 - 0.28 * drip );
   hrBase *= mix( wall, uRoof, roof );
-  float lit = mix( step( 0.58, h ), 0.42, far ); h2 = mix( h2, 0.5, far );
+  // au loin : groupes de fenêtres plus ou moins occupés ; moins fort que la moyenne exacte, qui ferait des tours uniformément claires
+  float lit = mix( step( 0.58, h ), 0.24 * hrHash( floor( c * vec2( 0.25, 0.34 ) ) + 9.0 ), far ); h2 = mix( h2, 0.5, far );
   #ifdef HR_CHEAP
     hrRoom = mix( uWin * 0.5, uLit * 0.55, lit ); hrRoomE = uLit * lit * uWinGlow * 6.0 * ( 0.6 + 0.8 * h2 );
   #else

@@ -391,7 +391,11 @@ vec3 hrBase = diffuseColor.rgb;
   diffuseColor.rgb = mix( hrBase * hrTex, vec3( 0.56, 0.55, 0.54 ), S.m * ( 1.0 - uPhys0.x ) );
   roughnessFactor *= S.r;
   metalnessFactor = max( metalnessFactor, S.m );
-  hrAO = S.o;
+  #ifdef HR_NORMAL
+    hrAO = S.o;
+  #else
+    hrAO = 0.8;                          // sans carte d'occlusion : la valeur moyenne des couches
+  #endif
   hrNw = normalize( hrN + hrR * ( S.g - ( hrN * hrR ) * dot( S.g, hrN * hrR ) ) * uMap.y );
 #else
   diffuseColor.rgb = hrBase;
@@ -523,9 +527,7 @@ float hrNL = dot( hrNw, uSunDir );
 #else
   if ( hrSun > 0.004 && hrNL > 0.0 ) hrSun *= dynShadow( vHrW, hrN );
 #endif
-#ifndef HR_CHEAP
-  hrSun *= saturate( abs( hrNL ) + 2.0 * hrAO * hrAO - 1.0 );   // micro-ombres : l'AO de la texture masque le soleil rasant
-#endif
+hrSun *= saturate( abs( hrNL ) + 2.0 * hrAO * hrAO - 1.0 );     // micro-ombres : l'AO de la texture masque le soleil rasant
 directLight.color = uSunColor * hrSun;
 directLight.direction = normalize( ( viewMatrix * vec4( uSunDir, 0.0 ) ).xyz );
 RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
@@ -566,6 +568,8 @@ vec3 hrDc = material.diffuseColor;
 vec3 hrAOc = max( vec3( hrOcc ), ( ( hrOcc * ( 2.0404 * hrDc - 0.3324 ) + ( -4.7951 * hrDc + 0.6417 ) ) * hrOcc + ( 2.7552 * hrDc + 0.6903 ) ) * hrOcc );  // AO colorée multi-rebonds (Jimenez)
 vec3 hrEo = hrE * hrAOc;
 #ifdef HR_CHEAP
+  // sans relief ni micro-ombres, le reflet rasant du soleil blanchirait les sols mats
+  reflectedLight.directSpecular *= 1.0 - 0.8 * material.roughness;
   // palier « basse » : diffus + teinte de Fresnel du ciel, sans lecture d'environnement
   reflectedLight.indirectDiffuse += hrEo * BRDF_Lambert( material.diffuseColor );
   reflectedLight.indirectSpecular += hrE * RECIPROCAL_PI * hrOcc * ( material.specularColor * hrAB.x + hrAB.y );

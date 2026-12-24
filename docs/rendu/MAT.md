@@ -56,7 +56,7 @@ Statuts : **runtime** (calculé par pixel ou par sommet), **précalculé** (dans
 | Fresnel, reflets spéculaires et brillants | runtime | `hrEnv` | V M H U | PMREM écrit par SKY dans `scene.environment` ; V et M : une lecture au mip arrondi. En basse : teinte du ciel (SH). |
 | Anticrénelage spéculaire | précalculé et runtime | mips, `shader.js` | V M H U | Variance des normales mise dans la rugosité des mips, plus Kaplanyan-Tokuyoshi par pixel. |
 | Occlusion spéculaire | runtime | `FRAG_LIGHT` | V M H U | AO, horizon, et rapport éclairement local / ciel (un tunnel ne reflète pas le ciel). |
-| Micro-ombres | runtime | `FRAG_LIGHT` | V M H U | L'AO de texture masque le soleil rasant. |
+| Micro-ombres | runtime | `FRAG_LIGHT` | tous | L'AO de texture masque le soleil rasant (en basse : AO moyenne constante). |
 | Normales inclinées | non applicable | - | - | BAKE n'en produit pas. La carte est modulée par le ciel dans la direction de la normale. |
 | Lumières ponctuelles | runtime | `FRAG_LIGHT` | V 2, M 2 à 4, H 4, U 8 (`T.dynLights`) | 1/d² avec fenêtre à la portée. |
 | Spots, lumières rectangulaires | précalculé | BAKE | - | Pas de spot dynamique : `G.uDyn*` ne porte que des points. |
