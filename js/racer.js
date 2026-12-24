@@ -634,6 +634,7 @@ export class Racer {
     st.leverL = this.leverL; st.leverR = this.leverR;
     st.binderFlicker = d.health.engineL < 30 || d.health.engineR < 30;
     st.speedFactor = Math.min(1.2, Math.abs(this.speed) / 220);
+    st.hull = d.health.hull / 100; st.repairing = d.repairing; st.finished = this.finished; // lot VFX : épave, états du pilote
     animatePod(m, st, time, dt);
     m.shadow.visible = !this.destroyed;
     m.shadow.position.set(this.pos.x, this.groundY + 0.12, this.pos.z);

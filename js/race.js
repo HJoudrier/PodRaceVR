@@ -159,6 +159,7 @@ export class Race {
     if (obstacle) _v2.set(obstacle.x, racer.pos.y, obstacle.z).lerp(racer.pos, 0.5);
     else _v2.addScaledVector(racer.right(_r), side * 2.5).addScaledVector(fwd, -4);
     this.effects.sparks(_v2, null, Math.min(40, 8 + amount), 25);
+    if (obstacle) this.effects.rockHit(_v2, racer.vel, Math.min(16, 4 + amount * 0.4)); // lot VFX : éclats de roche
     const force = clamp(amount / 35, 0.1, 1);
     racer.jolt(side || 1, force);
     if (racer.isPlayer) {
@@ -285,7 +286,7 @@ export class Race {
       this.audio.land(k, racer.surface);
       haptics.play('land', k);
     }
-    this.effects.impactDust(new THREE.Vector3(racer.pos.x, racer.groundY + 0.3, racer.pos.z));
+    this.effects.landing(_v2.set(racer.pos.x, racer.groundY + 0.3, racer.pos.z), racer.vel, clamp(vImpact / 32, 0, 1)); // lot VFX : couronne de poussière
     this.checkDestroyed(racer);
   }
 

@@ -1,43 +1,16 @@
 // Pillards embusqués sur les crêtes des canyons, qui tirent des traits laser sur les glisseurs.
+// Logique de jeu ici ; modèle, animation par shader et traits de tir dans js/gfx/fx/raiderMesh.js.
 import * as THREE from 'three';
-import { toon, outlineMaterial, smoothNormalsClone, mergeColored, paint } from './toon.js';
-import { clamp, mulberry32 } from './util.js';
+import { raiderGeometry, raiderMaterial, makeBolts } from './gfx/fx/raiderMesh.js';
+import { dynLights } from './gfx/lights.js';
+import { bake } from './gfx/bake.js';
+import { G } from './gfx/shared.js';
+import { T } from './gfx/tier.js';
+import { clamp, mulberry32, wrapAngle } from './util.js';
 
 const BOLT_SPEED = 290;
 const MAX_BOLTS = 90;
-
-function raiderGeometry(look) {
-  const parts = [];
-  const robe = new THREE.ConeGeometry(0.75, 2.0, 8);
-  robe.translate(0, 1.0, 0);
-  parts.push(paint(robe, look.robe));
-  const sash = new THREE.CylinderGeometry(0.5, 0.58, 0.25, 8);
-  sash.translate(0, 1.15, 0);
-  parts.push(paint(sash, look.sash));
-  const head = new THREE.SphereGeometry(0.36, 10, 8);
-  head.translate(0, 2.25, 0);
-  parts.push(paint(head, look.head));
-  for (const sx of [-1, 1]) {
-    const eye = new THREE.CylinderGeometry(0.1, 0.1, 0.12, 8);
-    eye.rotateX(Math.PI / 2);
-    eye.translate(sx * 0.14, 2.3, -0.32);
-    parts.push(paint(eye, 0x1d1712));
-  }
-  const tube = new THREE.CylinderGeometry(0.05, 0.05, 0.35, 6);
-  tube.rotateX(0.5);
-  tube.translate(0, 2.05, -0.33);
-  parts.push(paint(tube, 0x6b5a45));
-  const rifle = new THREE.BoxGeometry(0.12, 0.14, 1.9);
-  rifle.translate(0.35, 1.55, -0.75);
-  parts.push(paint(rifle, 0x3b2e24));
-  const arm = new THREE.CylinderGeometry(0.11, 0.11, 0.8, 6);
-  arm.rotateX(Math.PI / 2.3);
-  arm.translate(0.32, 1.6, -0.3);
-  parts.push(paint(arm, look.robe));
-  const g = mergeColored(parts);
-  g.scale(2.4, 2.4, 2.4);
-  return g;
-}
+const SHOWN = 14;            // postes dessinés à la fois (les plus proches)
 
 export class Raiders {
   constructor(scene, track, effects, audio) {
@@ -51,6 +24,9 @@ export class Raiders {
     this.rate = 1;
     this.cooldownMul = 1;
     this.spread = 1;
+    this.cands = [];
+    this.sortT = 0;
+    effects.setTrack(track);
   }
 
   build() {
@@ -68,59 +44,90 @@ export class Raiders {
       const e = t.width[i] / 2;
       const lat = side * (e + lo);
       const pos = new THREE.Vector3(t.px[i] + t.rx[i] * lat, t.py[i] + h, t.pz[i] + t.rz[i] * lat);
+      const yaw = Math.atan2(t.rx[i] * side, t.rz[i] * side); // regarde vers la piste par défaut
+      const gi = bake.sample(pos.x, pos.y + 2, pos.z, {});
       this.list.push({
-        pos, index: i, side,
-        yaw: Math.atan2(t.rx[i] * side, t.rz[i] * side), // regarde vers la piste par défaut
+        pos, index: i, side, yaw, base: yaw,
         cd: 1 + rnd() * 3,
         muzzle: new THREE.Vector3(),
+        gi: [gi.r, gi.g, gi.b, gi.sun], d: 0, slot: -1,
+        aim: [0, 0, -10, -0.35], act: [-10, 1, 1, -10],     // voir raiderMesh.js
       });
       i += Math.round((95 + rnd() * 90) / t.step);
     }
 
-    const geo = raiderGeometry(t.theme.raiders);
     this.name = t.theme.raiders.name || 'PILLARD';
-    this.mesh = new THREE.InstancedMesh(geo, toon({ vertexColors: true }), this.list.length);
-    this.outline = new THREE.InstancedMesh(smoothNormalsClone(geo), outlineMaterial(0.05), this.list.length);
-    this.outline.instanceMatrix = this.mesh.instanceMatrix;
+    const n = Math.min(SHOWN, Math.max(1, this.list.length)), geo = raiderGeometry(t.theme.raiders);
+    const dyn = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); return a; };
+    this.aAim = dyn('iAim'); this.aAct = dyn('iAct'); this.aGI = dyn('aGI');
+    this.mesh = new THREE.InstancedMesh(geo, raiderMaterial(), n);
     this.mesh.frustumCulled = false;
-    this.outline.frustumCulled = false;
-    this.scene.add(this.mesh, this.outline);
+    this.mesh.count = 0;
+    this.scene.add(this.mesh);
+    this.order = this.list.slice();
     this._m = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
     this._s = new THREE.Vector3(1, 1, 1);
     this._up = new THREE.Vector3(0, 1, 0);
-    this.list.forEach((r, k) => this.updateMatrix(r, k));
 
-    // traits laser
-    const bGeo = new THREE.CylinderGeometry(0.17, 0.17, 5, 6);
-    bGeo.rotateX(Math.PI / 2);
-    const gGeo = new THREE.CylinderGeometry(0.5, 0.5, 6, 6);
-    gGeo.rotateX(Math.PI / 2);
-    this.boltMesh = new THREE.InstancedMesh(bGeo, new THREE.MeshBasicMaterial({ color: 0xffd0c0, fog: false }), MAX_BOLTS);
-    this.glowMesh = new THREE.InstancedMesh(gGeo, new THREE.MeshBasicMaterial({ color: 0xff2a10, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), MAX_BOLTS);
-    for (const m of [this.boltMesh, this.glowMesh]) {
-      m.count = 0;
-      m.frustumCulled = false;
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      this.scene.add(m);
-    }
+    this.traces = makeBolts(MAX_BOLTS);
+    this.scene.add(this.traces.mesh);
     for (let k = 0; k < MAX_BOLTS; k++) this.bolts.push({ alive: false, pos: new THREE.Vector3(), prev: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0, floor: 0, near: false });
     return this;
   }
 
-  updateMatrix(r, k) {
-    this._q.setFromAxisAngle(this._up, r.yaw);
-    this._m.compose(r.pos, this._q, this._s);
-    this.mesh.setMatrixAt(k, this._m);
+  // Attribue les instances aux postes les plus proches (quelques fois par seconde).
+  arrange(p) {
+    const R = 620 * Math.max(0.6, T.lodBias);
+    for (const r of this.list) { r.d = r.pos.distanceToSquared(p); r.slot = -1; }
+    this.order.sort(BY_DISTANCE);
+    let n = 0;
+    for (const r of this.order) {
+      if (n >= this.mesh.instanceMatrix.count || r.d > R * R) break;
+      r.slot = n;
+      this._q.setFromAxisAngle(this._up, r.base);
+      this.mesh.setMatrixAt(n, this._m.compose(r.pos, this._q, this._s));
+      this.aAim.array.set(r.aim, n * 4); this.aAct.array.set(r.act, n * 4); this.aGI.array.set(r.gi, n * 4);
+      n++;
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = this.aAim.needsUpdate = this.aAct.needsUpdate = this.aGI.needsUpdate = true;
+  }
+
+  write(r) {
+    if (r.slot < 0) return;
+    this.aAim.array.set(r.aim, r.slot * 4); this.aAct.array.set(r.act, r.slot * 4);
+    this.aAim.needsUpdate = this.aAct.needsUpdate = true;
+  }
+
+  // Machine à états : à couvert (1) <-> debout en visée (0). Le fondu est fait par le shader à partir de la date.
+  cover(r, v) {
+    if (r.act[2] === v) return;
+    r.act[1] = r.act[2]; r.act[2] = v; r.act[3] = G.uTime.value;
+    this.write(r);
+  }
+
+  // Pointe l'arme vers une cible en mouvement (suivi avant le tir)
+  follow(r, o) {
+    const dx = o.pos.x + o.vel.x * 0.4 - r.pos.x, dy = o.pos.y - r.pos.y - 3.7, dz = o.pos.z + o.vel.z * 0.4 - r.pos.z;
+    this.aimAt(r, Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)));
+    this.write(r);
+  }
+
+  // Oriente l'arme : lacet relatif au poste, site
+  aimAt(r, yaw, site) {
+    const a = r.aim, t = G.uTime.value, k = clamp((t - a[2]) / 0.30, 0, 1), now = a[0] + (a[1] - a[0]) * k * k * (3 - 2 * k);
+    a[0] = now; a[1] = now + wrapAngle(yaw - r.base - now); a[2] = t; a[3] = site;
   }
 
   dispose() {
-    for (const m of [this.mesh, this.outline, this.boltMesh, this.glowMesh]) {
+    for (const m of [this.mesh, this.traces && this.traces.mesh]) {
       if (!m) continue;
       this.scene.remove(m);
       m.geometry.dispose();
-      if (!m.material.userData.shared) m.material.dispose();
+      m.material.dispose();
     }
+    if (this.mesh) this.mesh.dispose();
     this.list = [];
     this.bolts = [];
   }
@@ -130,29 +137,29 @@ export class Raiders {
     this.rate = raiderCfg.rate;
     this.cooldownMul = diff.raiderCooldown;
     this.spread = diff.raiderSpread;
-    this.mesh.visible = this.outline.visible = this.active;
+    this.mesh.visible = this.active;
   }
 
   reset() {
     for (const b of this.bolts) b.alive = false;
-    this.list.forEach((r) => (r.cd = 1 + Math.random() * 3));
+    this.traces.mesh.geometry.instanceCount = 0;
+    for (const r of this.list) { r.cd = 1 + Math.random() * 3; r.act[1] = r.act[2] = 1; r.act[0] = r.act[3] = -10; }
+    this.sortT = 0;
   }
 
-  fire(r, target, k) {
-    const b = this.bolts.find((x) => !x.alive);
+  fire(r, target) {
+    const b = this.bolts.find(FREE);
     if (!b) return;
     // le pillard se tourne vers sa cible
     const dx = target.pos.x - r.pos.x, dz = target.pos.z - r.pos.z;
     r.yaw = Math.atan2(-dx, -dz);
-    this.updateMatrix(r, k);
-    this.mesh.instanceMatrix.needsUpdate = true;
     const fx = -Math.sin(r.yaw), fz = -Math.cos(r.yaw);
     r.muzzle.set(r.pos.x + fx * 4.4 + Math.cos(r.yaw) * 0.85, r.pos.y + 3.7, r.pos.z + fz * 4.4 - Math.sin(r.yaw) * 0.85);
     // visée avec anticipation + imprécision
     const dist = r.muzzle.distanceTo(target.pos);
     const tFlight = dist / BOLT_SPEED;
     const err = (2.5 + dist * 0.03) * this.spread * (target.isPlayer ? 1 : 1.4);
-    const aim = new THREE.Vector3(
+    AIM.set(
       target.pos.x + target.vel.x * tFlight + (Math.random() - 0.5) * 2 * err,
       target.pos.y + (Math.random() - 0.5) * err * 0.6,
       target.pos.z + target.vel.z * tFlight + (Math.random() - 0.5) * 2 * err
@@ -160,21 +167,33 @@ export class Raiders {
     b.alive = true;
     b.pos.copy(r.muzzle);
     b.prev.copy(r.muzzle);
-    b.vel.subVectors(aim, r.muzzle).normalize().multiplyScalar(BOLT_SPEED);
+    b.vel.subVectors(AIM, r.muzzle).normalize();
+    this.aimAt(r, r.yaw, Math.asin(b.vel.y));
+    r.aim[0] = r.aim[1]; r.aim[2] -= 1;                   // déjà en joue : le canon est dans l'axe au départ du trait
+    r.act[0] = G.uTime.value;
+    this.cover(r, 0);
+    this.write(r);
+    this.effects.muzzle(r.muzzle, b.vel, 0xff5a30);
+    b.vel.multiplyScalar(BOLT_SPEED);
     b.life = 2.2;
     b.floor = target.groundY - 0.2;
     b.near = false;
-    this.effects.flash(r.muzzle, 0xff5a30, 5);
     this.audio.laser(r.muzzle);
   }
 
   update(dt, race) {
     const racers = race.racers;
+    this.sortT -= dt;
+    if (this.active && this.sortT <= 0) { this.sortT = 0.3; this.arrange(race.player.pos); }
     if (this.active && race.state === 'race') {
-      this.list.forEach((r, k) => {
+      for (const r of this.list) {
         r.cd -= dt;
-        if (r.cd > 0) return;
-        const cands = [];
+        // il se lève et suit la course avant de tirer, puis replonge derrière son bouclier
+        if (r.slot >= 0) this.cover(r, r.cd < 1.0 && r.d < 360 * 360 ? 0 : G.uTime.value - r.act[0] < 0.55 ? 0 : 1);
+        if (r.act[2] === 0 && r.cd > 0.12 && r.cd < 1.0 && G.uTime.value - r.aim[2] > 0.26) this.follow(r, race.player);
+        if (r.cd > 0) continue;
+        const cands = this.cands;
+        cands.length = 0;
         let playerCand = null;
         for (const o of racers) {
           if (o.destroyed || o.finished) continue;
@@ -186,15 +205,15 @@ export class Raiders {
           cands.push(o);
           if (o.isPlayer) playerCand = o;
         }
-        if (!cands.length) { r.cd = 0.4; return; }
+        if (!cands.length) { r.cd = 0.4; continue; }
         const target = playerCand && Math.random() < 0.72 ? playerCand : cands[Math.floor(Math.random() * cands.length)];
-        this.fire(r, target, k);
+        this.fire(r, target);
         r.cd = (1.5 + Math.random() * 1.9) * this.cooldownMul / Math.max(0.1, this.rate);
-      });
+      }
     }
 
     // déplacement et collisions des traits
-    const player = race.player;
+    const player = race.player, buf = this.traces.buf, A = buf.array;
     let n = 0;
     for (const b of this.bolts) {
       if (!b.alive) continue;
@@ -218,8 +237,10 @@ export class Raiders {
         }
       }
       if (!dead && b.pos.y < b.floor) {
+        b.pos.y = b.floor + 0.2;
         this.effects.impactDust(b.pos);
         this.effects.sparks(b.pos, null, 8, 18);
+        if (T.dynLights) dynLights.flash(b.pos, 0xff5a30, 14, 14, 0.12);
         if (player && b.pos.distanceTo(player.pos) < 60) this.audio.boltImpact(b.pos);
         dead = true;
       }
@@ -229,20 +250,20 @@ export class Raiders {
         this.audio.nearMiss(b.pos);
       }
       if (dead) { b.alive = false; continue; }
-      this._q.setFromUnitVectors(FWD, TMP.copy(b.vel).normalize());
-      this._m.compose(b.pos, this._q, this._s);
-      this.boltMesh.setMatrixAt(n, this._m);
-      this.glowMesh.setMatrixAt(n, this._m);
+      const o = n * 6, k = 1 / BOLT_SPEED;
+      A[o] = b.pos.x; A[o + 1] = b.pos.y; A[o + 2] = b.pos.z;
+      A[o + 3] = b.vel.x * k; A[o + 4] = b.vel.y * k; A[o + 5] = b.vel.z * k;
       n++;
     }
-    this.boltMesh.count = this.glowMesh.count = n;
-    this.boltMesh.instanceMatrix.needsUpdate = true;
-    this.glowMesh.instanceMatrix.needsUpdate = true;
+    this.traces.mesh.geometry.instanceCount = n;
+    this.traces.mesh.visible = n > 0;
+    if (n) buf.needsUpdate = true;
   }
 }
 
-const FWD = new THREE.Vector3(0, 0, 1);
-const TMP = new THREE.Vector3();
+const AIM = new THREE.Vector3();
+const FREE = (b) => !b.alive;
+const BY_DISTANCE = (a, b) => a.d - b.d;
 
 function segSphere(a, b, cx, cy, cz, r) {
   const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
