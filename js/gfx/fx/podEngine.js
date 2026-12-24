@@ -182,17 +182,18 @@ export function buildEngine(K, look, D, B, d, P) {
         }, { uv: (u, v) => [k * 0.093 + u * 0.09, lerp(...BAND.metal, v)], wear: (i, j) => (j === 3 || i === 0 || i === 3 ? 0.8 : 0), shade: (i, j) => (d > 1 ? 1 - 0.13 * j : 1 - 0.35 * j) * (k % 2 ? 0.86 : 1) });
       }
       // intérieur : parois au rouge, accroche-flammes, cône
-      K.mat(...P.heat).lathe([[noz * 0.985, 0.5 * L], [noz * 0.93, zN + 0.09 * L], [nr0 * 0.8, zN - 0.02 * L]], S, { band: 'metal' });
+      K.mat(...P.heat).lathe([[noz * 0.985, 0.5 * L], [noz * 0.93, zN + 0.09 * L], [nr0 * 0.8, zN - 0.02 * L]], S, { band: 'metal', shade: [0.30, 0.62, 1] });
       K.mat(...P.burnt, 0.62).lathe([[noz * 1.0, 0.5 * L - 0.004], [noz * 0.955, 0.5 * L + 0.004]], S, { band: 'brushed' });
-      K.mat(...P.heat).disc(nr0 * 0.82, zN + 0.02, S, { band: 'metal' });
+      K.mat(...P.heat).lathe([[nr0 * 0.82, zN + 0.02], [nr0 * 0.5, zN + 0.02], [0, zN + 0.02]], S, { band: 'metal', shade: [0.55, 1.05, 0.7] });
       if (d > 1) {
-        for (const r of [0.38, 0.66]) K.lathe([[nr0 * r - 0.03, zN + 0.13], [nr0 * r, zN + 0.07], [nr0 * r + 0.03, zN + 0.13]], S, { band: 'brushed' });
+        K.mat(...P.burnt);
+        for (const r of [0.38, 0.66]) K.lathe([[nr0 * r + 0.035, zN + 0.06], [nr0 * r, zN + 0.15], [nr0 * r - 0.035, zN + 0.06]], S, { band: 'brushed', shade: [1, 0.5, 1] });
         for (let k = 0; k < 6; k++) K.push().rot(0, 0, (k * PI) / 3).move(0, nr0 * 0.4, zN + 0.1).box(0.022, nr0 * 0.75, 0.05, 0.006).pop();
       }
       K.mat(...P.burnt).lathe([[nr0 * 0.26, zN + 0.02], [nr0 * 0.24, zN + 0.09 * L], [0.0, zN + 0.15 * L]], Math.max(8, S >> 1), { band: 'brushed' });
     } else {
       K.lathe([[nr0, zN - 0.02 * L], [noz, 0.5 * L]], S, { band: 'metal', shade: [1, 0.6] });
-      K.mat(...P.heat).lathe([[noz * 0.97, 0.5 * L], [0, zN + 0.05 * L]], S, { band: 'plain' });
+      K.mat(...P.heat).lathe([[noz * 0.97, 0.5 * L], [noz * 0.6, zN + 0.08 * L], [0, zN + 0.05 * L]], S, { band: 'plain', shade: [0.35, 0.75, 1] });
     }
     K.pop();
   });

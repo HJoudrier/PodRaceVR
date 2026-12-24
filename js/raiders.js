@@ -107,6 +107,13 @@ export class Raiders {
     this.write(r);
   }
 
+  // Pointe l'arme vers une cible en mouvement (suivi avant le tir)
+  follow(r, o) {
+    const dx = o.pos.x + o.vel.x * 0.4 - r.pos.x, dy = o.pos.y - r.pos.y - 3.7, dz = o.pos.z + o.vel.z * 0.4 - r.pos.z;
+    this.aimAt(r, Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)));
+    this.write(r);
+  }
+
   // Oriente l'arme : lacet relatif au poste, site
   aimAt(r, yaw, site) {
     const a = r.aim, t = G.uTime.value, k = clamp((t - a[2]) / 0.30, 0, 1), now = a[0] + (a[1] - a[0]) * k * k * (3 - 2 * k);
@@ -162,6 +169,7 @@ export class Raiders {
     b.prev.copy(r.muzzle);
     b.vel.subVectors(AIM, r.muzzle).normalize();
     this.aimAt(r, r.yaw, Math.asin(b.vel.y));
+    r.aim[0] = r.aim[1]; r.aim[2] -= 1;                   // déjà en joue : le canon est dans l'axe au départ du trait
     r.act[0] = G.uTime.value;
     this.cover(r, 0);
     this.write(r);
@@ -182,6 +190,7 @@ export class Raiders {
         r.cd -= dt;
         // il se lève et suit la course avant de tirer, puis replonge derrière son bouclier
         if (r.slot >= 0) this.cover(r, r.cd < 1.0 && r.d < 360 * 360 ? 0 : G.uTime.value - r.act[0] < 0.55 ? 0 : 1);
+        if (r.act[2] === 0 && r.cd > 0.12 && r.cd < 1.0 && G.uTime.value - r.aim[2] > 0.26) this.follow(r, race.player);
         if (r.cd > 0) continue;
         const cands = this.cands;
         cands.length = 0;

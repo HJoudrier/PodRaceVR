@@ -93,10 +93,9 @@ await page.evaluate(async ({ quality, W, H, pick }) => {
     const audio = new Proxy({}, { get: () => () => {} });
     if (o.jets) {
       const { Hazards } = await import('/js/hazards.js');
-      const t = { ...track, N: 1, px: [0], py: [0], pz: [0], rx: [1], rz: [0], width: [24], flameZones: ['fire', 'toxic', 'plasma'].map((color, i) => ({ color, i0: 0, n: 1, count: 1, kind: o.jets })) };
+      const t = { ...track, N: 3, px: [0, 0, 0], py: [0, 0, 0], pz: [0, 11, 24], rx: [1, 1, 1], rz: [0, 0, 0], width: [24, 24, 24], flameZones: ['fire', 'toxic', 'plasma'].map((color, i) => ({ color, i0: i, n: 0, count: 1, kind: o.jets })) };
       const Hz = new Hazards(s, t, fx, audio);
-      // trois jets côte à côte pour la planche
-      const orig = Array.from; Hz.build(); void orig;
+      Hz.build(); Hz.jets.forEach((j) => { j.offset = 0; j.period = 4; });
       return (dt) => Hz.update(dt, { racers: [], player: { pos: new THREE.Vector3() } }, new THREE.Vector3());
     }
     const { Raiders } = await import('/js/raiders.js'), { THEMES } = await import('/js/tracks/common.js').catch(() => ({}));
@@ -125,7 +124,8 @@ const S = {
   boom1: { cam: [-16, 6, -22], at: [0, 3, 0], fov: 40, steps: 22, pods: [{ at: [0, 1.7, 0], kill: 0.1 }] },
   boom2: { cam: [-16, 6, -22], at: [0, 3, 0], fov: 40, steps: 55, pods: [{ at: [0, 1.7, 0], kill: 0.1 }] },
   boom3: { cam: [-16, 6, -22], at: [0, 3, 0], fov: 40, steps: 170, pods: [{ at: [0, 1.7, 0], kill: 0.1 }] },
-  jets: { cam: [-3, 6, -30], at: [2, 3, 0], fov: 46, steps: 230, jets: 'side' },
+  jets: { cam: [-9, 6, -17], at: [1, 1.5, 6], fov: 52, steps: 215, jets: 'side' },
+  geysers: { cam: [-9, 6, -22], at: [1, 6, 6], fov: 60, steps: 215, jets: 'geyser' },
   raider: { cam: [-5, 5.6, -10], at: [-1, 3.2, 0], fov: 44, steps: 32, raider: 1 },
   dust: { cam: [-14, 6, -20], at: [0, 2, 8], fov: 44, steps: 90, each: 'const v = new V(0,0,-60); const p = new V((Math.random()-0.5)*5, 0.3, 20 - (i % 90) * 0.0 ); fx.dust(p, v, 1); if (i % 2) fx.smoke(new V(-8,2,6), new V(0,0,-20), 0.9); if (i % 3 === 0) fx.fire(new V(8,2,2), new V(0,0,-6)); if (i % 30 === 0) fx.sparks(new V(0,1.5,-6), null, 30, 25); if (i === 60) fx.impactDust(new V(-3,0.2,-8));' },
 };

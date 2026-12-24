@@ -152,7 +152,7 @@ export class Hazards {
       p.set(j.x, j.y, j.z).addScaledVector(_dir, o);
       J.mesh.setMatrixAt(k, m.compose(p, q.setFromUnitVectors(fwd, _dir), s));
       J.jet.setXYZW(k, -1e3, -1e3, j.len + 2.5 - o, j.radius * 1.2);
-      _col.set(j.style.core); J.core.setXYZ(k, _col.r, _col.g, _col.b);
+      _col.set(j.style.core); J.core.setXYZW(k, _col.r, _col.g, _col.b, side ? 1.6 : 0.3);
       _col.set(j.style.edge); J.edge.setXYZ(k, _col.r, _col.g, _col.b);
       j.k = k; j.acc = 0; j.light = null;
     });

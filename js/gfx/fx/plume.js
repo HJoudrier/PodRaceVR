@@ -56,7 +56,7 @@ const VERT = `
     if (aFx.x < 0.5) {
       // flamme : cylindre englobant, repère de la tuyère
       float flick = 0.94 + 0.06 * sin(uState.x * 61.0 + aFx.z * 40.0) + (1.0 - hp) * 0.45 * h1(floor(uState.x * 14.0) + aFx.z * 7.0);
-      float len = (0.55 + 2.9 * thr + 3.2 * boost) * aNoz.w * flick * (0.3 + 0.7 * hp), R = aNoz.z * 1.28;
+      float len = (0.7 + 3.5 * thr + 2.9 * boost) * aNoz.w * flick * (0.3 + 0.7 * hp), R = aNoz.z * 1.28;
       vP = vec3(position.xy * R, position.z * len);
       vK.yzw = vec3((0.25 + 0.75 * thr + 0.35 * boost) * (0.35 + 0.65 * hp), len, aNoz.z);
       vec3 off = vec3(0.0, aNoz.x, aNoz.y);
@@ -102,7 +102,7 @@ const FRAG = `
       vec2 t = rayTube(vCam, d, R * 1.26, L);
       float ds = (t.y - t.x) / float(PLUME_STEPS);
       if (ds <= 0.0) discard;
-      vec3 hot = mix(vec3(1.0, 0.86, 0.62), vec3(0.72, 0.88, 1.0), uState.z), body = mix(uFlame, vec3(0.25, 0.5, 1.0), uState.z * 0.6);
+      vec3 hot = mix(vec3(1.0, 0.70, 0.36), vec3(0.42, 0.68, 1.0), uState.z), body = mix(uFlame, vec3(0.12, 0.34, 1.0), uState.z * 0.85);
       float s = t.x + ds * dither(gl_FragCoord.xy), cell = R * mix(1.55, 1.9, uState.z);
       for (int i = 0; i < PLUME_STEPS; i++) {
         vec3 p = vCam + d * s; s += ds;
@@ -114,8 +114,8 @@ const FRAG = `
         float core = exp(-r * r * 7.0) * fall * fall, sheath = exp(-r * r * 2.2) * fall * (0.55 + 0.9 * n);
         col += (hot * (core * 1.5 + dia * (3.0 + 3.0 * uState.z)) + body * max(0.0, sheath) * 1.7) * smoothstep(1.25, 0.85, r);
       }
-      col *= ds / R * vK.y * 0.95;
-      col /= 1.0 + 0.20 * max(col.r, max(col.g, col.b));   // vue dans l'axe : le gaz sature sans tout blanchir
+      col *= ds / R * vK.y * 1.9;
+      col /= 1.0 + 0.36 * max(col.r, max(col.g, col.b));   // vue dans l'axe : le gaz sature sans tout blanchir
     } else if (vK.x < 1.5) {
       float v = abs(vUv2.y);
       col = (vec3(0.8, 0.92, 1.0) * exp(-v * v * 420.0) * 22.0 + uArcCol * (exp(-v * v * 40.0) * 3.2 + pow(max(0.0, 1.0 - v), 3.0) * 0.55)) * vK.y;
@@ -181,20 +181,24 @@ export function makePlume(look, noz, electrode) {
 // Un appel pour tous les jets : cylindre englobant instancié ; iJet = date du dernier allumage, date d'extinction, longueur, rayon.
 const JET_VERT = `
   attribute vec4 iJet;
-  attribute vec3 iCore, iEdge;
+  attribute vec4 iCore;     // couleur, hauteur de la bouche au-dessus du sol
+  attribute vec3 iEdge;
   uniform float uT;
   varying vec3 vP;
   flat varying vec3 vCam, vCore, vEdge;
+  flat varying vec4 vUp;
   flat varying vec4 vJ;     // longueur, rayon, intensité, graine
   void main() {
     float on = uT - iJet.x, off = uT - iJet.y;
     float grow = smoothstep(0.0, 0.16, on) * (1.0 - smoothstep(0.0, 0.32, off)), pilot = 0.0;
     float L = iJet.z * (0.15 + 0.85 * grow), R = iJet.w;
     vP = vec3(position.xy * R, position.z * L);
+    vec3 U = transpose(mat3(instanceMatrix)) * vec3(0.0, 1.0, 0.0);
+    vP += U * max(0.0, 0.08 - (iCore.w + dot(vP, U)));       // volume rogné au ras du sol (sinon ses faces arrière y disparaissent)
     mat4 M = modelViewMatrix * instanceMatrix;
     vCam = -(transpose(mat3(M)) * M[3].xyz);
     vJ = vec4(L, R, grow, fract(instanceMatrix[3].x * 0.137 + instanceMatrix[3].z * 0.071) * 9.0);
-    vCore = iCore; vEdge = iEdge;
+    vCore = iCore.rgb; vEdge = iEdge; vUp = vec4(U, iCore.w);
     gl_Position = grow <= 0.001 ? vec4(2.0) : projectionMatrix * (M * vec4(vP, 1.0));
   }`;
 const JET_FRAG = `
@@ -202,7 +206,7 @@ const JET_FRAG = `
   uniform sampler2D tNoise;
   varying vec3 vP;
   flat varying vec3 vCam, vCore, vEdge;
-  flat varying vec4 vJ;
+  flat varying vec4 vJ, vUp;
   ${RAY}
   void main() {
     vec3 d = normalize(vP - vCam);
@@ -214,14 +218,15 @@ const JET_FRAG = `
     vec3 col = vec3(0.0);
     for (int i = 0; i < PLUME_STEPS; i++) {
       vec3 p = vCam + d * s; s += ds;
-      float z = p.z / L, sp = uT * 1.55 + vJ.w;
+      float h = vUp.w + dot(p, vUp.xyz), z = p.z / L, sp = uT * 1.55 + vJ.w;
       // deux nappes de bruit croisées, qui défilent plus lentement en s'éloignant de la buse
       float n = texture2D(tNoise, vec2(p.x * 0.11 + p.y * 0.05, p.z * 0.062 - sp)).r * 0.62 + texture2D(tNoise, vec2(p.y * 0.17 - p.x * 0.07, p.z * 0.12 - sp * 1.7)).b * 0.55;
-      float w = R * (0.10 + 0.80 * pow(z, 0.62)) * (1.0 - 0.35 * smoothstep(0.75, 1.0, z));
+      p -= vUp.xyz * (0.9 * z * z);                    // les gaz chauds montent
+      float w = R * (0.10 + 0.68 * pow(z, 0.62)) * (1.0 - 0.5 * smoothstep(0.7, 1.0, z));
       float r = length(p.xy) / w;
-      float den = clamp((1.12 - r) * 1.5 + (n - 0.62) * (1.3 + 3.2 * z), 0.0, 1.0) * smoothstep(1.0, 0.72, z + (0.5 - n) * 0.35);
-      float a = 1.0 - exp(-den * ds * 0.95), heat = clamp(den * 1.25 - z * 0.62 + 0.22, 0.0, 1.0);
-      vec3 e = mix(vEdge * vEdge * 1.6, vCore, heat * heat) * (0.35 + 7.5 * heat * heat * heat + 1.6 * heat);
+      float den = clamp((1.12 - r) * 1.5 + (n - 0.62) * (1.3 + 3.2 * z), 0.0, 1.0) * smoothstep(1.0, 0.6, z + (0.5 - n) * 0.5) * smoothstep(-0.05, 0.9, h);
+      float a = 1.0 - exp(-den * ds * 0.95), heat = clamp(den * 0.75 + (n - 0.6) * 1.5 - z * 0.45 + 0.28, 0.0, 1.0);
+      vec3 e = mix(mix(vEdge * vEdge * 0.7, vEdge * 1.15, smoothstep(0.0, 0.5, heat)), vCore, smoothstep(0.45, 1.0, heat)) * (0.35 + 0.9 * heat + 1.1 * heat * heat * heat);
       col += e * a * tr; tr *= 1.0 - a * 0.85;
     }
     gl_FragColor = vec4(col * vJ.z, 1.0);
@@ -234,7 +239,7 @@ export function makeJets(n) {
   loadNoise();
   const base = new THREE.CylinderGeometry(1.08, 1.08, 1, 10, 1).rotateX(Math.PI / 2).translate(0, 0, 0.5), g = new THREE.InstancedBufferGeometry();
   g.index = base.index; g.setAttribute('position', base.attributes.position);
-  const jet = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), core = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3), edge = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+  const jet = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), core = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), edge = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
   g.setAttribute('iJet', jet); g.setAttribute('iCore', core); g.setAttribute('iEdge', edge);
   const mat = new THREE.ShaderMaterial({
     defines: { PLUME_STEPS: steps() }, uniforms: { uT: G.uTime, tNoise: NOISE }, vertexShader: JET_VERT, fragmentShader: JET_FRAG, side: THREE.BackSide, transparent: true, depthWrite: false,

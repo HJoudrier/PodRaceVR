@@ -26,7 +26,7 @@ function palette(look, number) {
     number,
     paint1: [look.c1, 0.36, 0], paint2: [look.c2, 0.4, 0], dark: [look.c3, 0.55, 0.55], lip: [0xb9bcc2, 0.22, 1], spinner: [0xa8abb2, 0.25, 1],
     blade: [0x8c9098, 0.3, 1], steel: [0x8f9299, 0.36, 1], core: [0x4c4d52, 0.44, 1], copper: [0xb4683c, 0.34, 1], brass: [0xb48c48, 0.33, 1], gold: [0xe0b050, 0.24, 1],
-    hose: [0x1a1a1b, 0.62, 0], burnt: [0x6a5a54, 0.42, 1], heat: [0x3a302c, 0.6, 1, 1], ceramic: [0xe9e2d2, 0.3, 0], inner: [tint(look.c3, 0.2), 0.7, 0.1],
+    hose: [0x1a1a1b, 0.62, 0], burnt: [0x6a5a54, 0.42, 1], heat: [0xdcd4cc, 0.75, 1, 1], ceramic: [0xe9e2d2, 0.3, 0], inner: [tint(look.c3, 0.2), 0.7, 0.1],
     panel: [0x26272a, 0.5, 0.3], leather: [0x4b2a19, 0.55, 0], red: [0xb01a10, 0.35, 0], grip: [0x1b1310, 0.6, 0], webbing: [tint(look.c2, 0.25), 0.8, 0],
     suit: [suit, 0.8, 0], suit2: [tint(look.c3, 0.1), 0.6, 0], glove: [0x35221a, 0.55, 0], skin: [0xb98563, 0.55, 0], mask: [0x2c2320, 0.65, 0],
     helmet: [look.c1, 0.3, 0], lens: [0x2a1c10, 0.06, 0.9], scarf: [look.c2, 0.85, 0],

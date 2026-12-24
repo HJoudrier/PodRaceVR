@@ -8,13 +8,13 @@
 //   c0, c1 : couleurs de début et de fin (pour les flammes : cœur et bord)
 const D = { layer: -1, size: [1, 1, 1], alpha: [1, 0.05, 1], frames: [0, 63, 0], phys: [1, 0, 0, 0], bounce: 0, swirl: 0, emit: 0, lit: 0, spin: 0, stretch: 0, flat: 0, turn: 1, c0: 0xffffff, c1: 0xffffff };
 export const TYPES = {
-  spark: { ...D, layer: -2, size: [0.055, 0.02, 1], alpha: [1, 0.0, 0.6], phys: [0, 26, 0, 0], bounce: 0.42, emit: 26, stretch: 0.028, c0: 0xfff0c0, c1: 0xff4a08 },
-  ember: { ...D, layer: -1, size: [0.10, 0.03, 1], alpha: [1, 0.05, 1], phys: [1.4, -3, 1, 2.2], emit: 14, c0: 0xffc070, c1: 0xff2a04 },
+  spark: { ...D, layer: -2, size: [0.030, 0.014, 1], alpha: [1, 0.0, 0.6], phys: [0, 26, 0, 0], bounce: 0.42, emit: 7, stretch: 0.045, c0: 0xffb858, c1: 0xff5a10 },
+  ember: { ...D, layer: -1, size: [0.12, 0.04, 1], alpha: [1, 0.05, 1], phys: [1.4, -3, 1, 2.2], emit: 5, c0: 0xffa040, c1: 0xff4a0a },
   glow: { ...D, layer: -1, size: [1, 1.5, 0.5], alpha: [0.85, 0.0, 2.2], phys: [0, 0, 0, 0], emit: 5 },
   ring: { ...D, layer: -3, size: [1, 13, 0.45], alpha: [0.55, 0.0, 1.6], phys: [0, 0, 0, 0], emit: 2.2, flat: 1, c0: 0xffd9a8, c1: 0xff9040 },
-  blast: { ...D, layer: 1, size: [3.2, 8.5, 0.32], alpha: [1, 0.0, 0.7], frames: [1, 40, 0], phys: [2.6, -2.5, 0.3, 0.3], emit: 26, lit: 1, spin: 0.25, c0: 0xffd890, c1: 0xff2c04 },
-  soot: { ...D, layer: 1, size: [4.5, 12, 0.5], alpha: [0.85, 0.10, 1.3], frames: [30, 63, 0], phys: [1.5, -1.6, 0.8, 0.7], emit: 5, lit: 1, spin: 0.15, c0: 0xff9040, c1: 0xff1c02 },
-  flame: { ...D, layer: 2, size: [1.0, 1.5, 0.7], alpha: [1, 0.10, 1.1], frames: [0, 63, 46], phys: [2.2, -5, 0.3, 0.4], emit: 20, lit: 1, turn: 0.10, c0: 0xffcf80, c1: 0xff3006 },
+  blast: { ...D, layer: 1, size: [3.2, 8.5, 0.32], alpha: [1, 0.0, 0.6], frames: [1, 36, 0], phys: [2.6, -2.5, 0.3, 0.3], emit: 13, lit: 1, spin: 0.25, c0: 0xffbe60, c1: 0xff5210 },
+  soot: { ...D, layer: 1, size: [4.5, 12, 0.5], alpha: [0.85, 0.10, 1.3], frames: [30, 63, 0], phys: [1.5, -1.6, 0.8, 0.7], emit: 4, lit: 1, spin: 0.15, c0: 0xff8a30, c1: 0xff4408 },
+  flame: { ...D, layer: 2, size: [1.0, 1.5, 0.7], alpha: [1, 0.10, 1.1], frames: [0, 63, 46], phys: [2.2, -5, 0.3, 0.4], emit: 11, lit: 1, turn: 0.05, c0: 0xffb850, c1: 0xff5410 },
   smoke: { ...D, layer: 0, size: [0.9, 5.2, 0.6], alpha: [0.75, 0.06, 1.3], frames: [4, 63, 0], phys: [1.5, -1.6, 0.9, 0.5], lit: 1, spin: 0.35, c0: 0x2a2624, c1: 0x4a4542 },
   haze: { ...D, layer: 0, size: [0.8, 4.6, 0.6], alpha: [0.42, 0.08, 1.3], frames: [6, 63, 0], phys: [1.5, -1.3, 0.9, 0.5], lit: 1, spin: 0.35, c0: 0x9a948c, c1: 0xb8b2aa },
   steam: { ...D, layer: 0, size: [0.35, 2.6, 0.6], alpha: [0.38, 0.05, 1.5], frames: [8, 63, 0], phys: [2.4, -2.2, 0.8, 0.4], lit: 1, spin: 0.5, c0: 0xf0f4f8, c1: 0xffffff },
@@ -49,15 +49,15 @@ export const SYSTEMS = {
   explosion: [
     { type: 'glow', n: 1, life: [0.30, 0.30], scale: [26, 26] },
     { type: 'ring', n: 1, life: [0.55, 0.55], scale: [1.6, 1.6] },
-    { type: 'blast', n: 9, life: [1.0, 1.9], at: 2.6, speed: [3, 15], up: 0.35, inherit: 0.5, scale: [0.6, 1.25] },
-    { type: 'soot', n: 9, life: [2.2, 4.0], at: 2.8, speed: [2, 10], up: 0.6, inherit: 0.35, scale: [0.6, 1.15] },
+    { type: 'soot', n: 8, life: [2.2, 4.0], at: 2.8, speed: [2, 10], up: 0.6, inherit: 0.35, scale: [0.6, 1.15] },
     { type: 'dust', n: 14, life: [1.2, 2.6], at: 1.4, speed: [14, 34], ring: 1, up: 0.05, inherit: 0.1, scale: [0.8, 1.5] },
-    { type: 'spark', n: 70, life: [0.6, 1.8], speed: [12, 48], up: 0.4, inherit: 0.5, scale: [0.9, 2.4] },
+    { type: 'blast', n: 12, life: [0.9, 1.9], at: 2.4, speed: [4, 17], up: 0.35, inherit: 0.5, scale: [0.6, 1.3] },
+    { type: 'spark', n: 90, life: [0.6, 1.8], speed: [12, 48], up: 0.4, inherit: 0.5, scale: [0.9, 2.4] },
     { type: 'ember', n: 26, life: [1.2, 3.4], at: 3, speed: [2, 12], up: 0.9, inherit: 0.2, scale: [0.7, 1.8] },
   ],
   // foyer persistant à l'endroit de l'explosion
   wreckfire: [
-    { type: 'flame', rate: 13, dur: 3.4, life: [0.6, 1.1], at: 1.7, speed: [0.5, 2], up: 1, scale: [1.2, 2.6] },
+    { type: 'flame', rate: 15, dur: 4.5, life: [0.5, 0.95], at: 2.1, speed: [0.5, 2], up: 1, scale: [1.0, 2.2] },
     { type: 'soot', rate: 4.5, dur: 6, life: [2.4, 4.0], at: 1.5, speed: [1, 3], up: 1.6, scale: [0.5, 0.9] },
     { type: 'ember', rate: 9, dur: 5, life: [1, 2.4], at: 2, speed: [1, 5], up: 1.6, scale: [0.6, 1.2] },
   ],
@@ -79,9 +79,6 @@ export const SYSTEMS = {
     { type: 'spark', n: 7, life: [0.12, 0.35], speed: [6, 26], dir: 1.4, scale: [0.6, 1.2] },
     { type: 'steam', n: 2, life: [0.4, 0.8], speed: [1, 5], dir: 1.2, scale: [0.6, 1.1] },
   ],
-  jetember: [
-    { type: 'ember', n: 1, life: [0.4, 1.1], at: 0.7, speed: [0.1, 0.35], dir: 0.75, scale: [0.9, 2.2] },
-    { type: 'smoke', n: 0.3, life: [0.8, 1.5], at: 0.5, speed: [0.05, 0.15], dir: 0.5, scale: [0.6, 0.9] },
-  ],
+  jetember: [{ type: 'ember', n: 1, life: [0.4, 1.1], at: 0.7, speed: [0.3, 1.1], up: 0.1, dir: 0.75, scale: [0.9, 2.2] }],
   pilotlight: [{ type: 'flame', n: 1, life: [0.2, 0.4], at: 0.25, speed: [0.05, 0.12], dir: 0.35, scale: [0.9, 1.6] }],
 };

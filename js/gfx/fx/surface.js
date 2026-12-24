@@ -73,8 +73,8 @@ const APPLY = `
   diffuseColor.rgb = mix(diffuseColor.rgb * podAlb, vec3(0.36, 0.34, 0.32), podChip) * mix(1.0, podOrm.r, 0.85);
   roughnessFactor = mix(clamp(vSurf.x * podOrm.g * 2.0, 0.07, 1.0), 0.42, podChip);
   metalnessFactor = max(vSurf.y, podChip * 0.9);
-  float podHeat = max(0.0, vSurf.z * 2.0 - 1.0) * uHeat;
-  totalEmissiveRadiance += vSurf.z < 0.5 ? diffuseColor.rgb * vSurf.z * 24.0 : vec3(3.4, 0.75 * podHeat, 0.16 * podHeat * podHeat) * podHeat * podHeat;
+  float podHeat = max(0.0, vSurf.z * 2.0 - 1.0) * uHeat * vColor.r * (0.6 + 0.4 * podOrm.r);     // plus froid vers les lèvres (couleur du sommet)
+  totalEmissiveRadiance += vSurf.z < 0.5 ? diffuseColor.rgb * vSurf.z * 24.0 : vec3(2.6, 0.85 * podHeat, 0.22 * podHeat * podHeat) * podHeat * podHeat;
   #include <lights_physical_fragment>
   #ifdef USE_CLEARCOAT
     material.clearcoat *= (1.0 - metalnessFactor) * smoothstep(0.62, 0.5, vSurf.x) * podOrm.r;

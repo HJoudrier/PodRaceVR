@@ -115,15 +115,16 @@ export class Effects {
   explosion(pos) {
     const t = this.track, q = t ? t.query(pos.x, pos.z, -1, this._q || (this._q = {})) : null;
     const floor = q && !q.gap ? q.y : pos.y - 1.7;
+    const hit = q && !q.gap && Math.abs(pos.y - q.y) <= 8;
+    if (hit) this.scorch(_p.set(pos.x, q.y + 0.3, pos.z), 4.6);     // d'abord la brûlure : elle reste sous le feu
     this.parts.play('explosion', pos, this.opt(floor));
     if (T.dynLights) {
       dynLights.flash(_p.copy(pos).addScaledVector(UP, 2), 0xffc080, 160, 70, 0.35);
       dynLights.flash(_p, 0xff6a20, 60, 55, 1.6);
     }
-    if (!q || q.gap || Math.abs(pos.y - q.y) > 8) return;
+    if (!hit) return;
     _p.set(pos.x, q.y + 0.3, pos.z);
     this.parts.play('wreckfire', _p, this.opt(q.y));
-    this.scorch(_p, 4.6);
     debris.rocks(_p, null, 12, 0.3, 14);
   }
 

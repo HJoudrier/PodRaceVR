@@ -152,7 +152,8 @@ const FRAG = `
     vec3 c;
     if (vK.x >= 0.0) {
       vec4 t = mix(texture(tFlip, vec3(vUv4.xy, vK.x)), texture(tFlip, vec3(vUv4.zw, vK.x)), vK.y);
-      a = t.a * vCol.a * clamp(vH * vSoft, 0.0, 1.0);
+      vec2 e = smoothstep(1.0, 0.72, abs(vQ));                          // jamais de bord de vignette visible
+      a = t.a * vCol.a * clamp(vH * vSoft, 0.0, 1.0) * e.x * e.y;
       if (a < 0.004) discard;
       if (vK.x < 0.5) c = vCol.rgb * (vL * t.r + vU * t.g + vR * t.b + vF);
       else {
@@ -165,13 +166,14 @@ const FRAG = `
       float d = length(vQ); if (d >= 1.0) discard;
       float g = pow(1.0 - d, 2.4); a = (g + pow(g, 6.0) * 1.5) * vCol.a; c = vCol.rgb * vK.z;
     } else if (vK.x > -2.5) {
-      float e = 1.0 - vQ.x * vQ.x; a = e * (0.25 + 0.75 * smoothstep(-1.0, 0.7, vQ.y)) * vCol.a; c = vCol.rgb * (add > 0.5 ? vec3(vK.z) : (vU + vF));
+      float e = 1.0 - vQ.x * vQ.x; a = e * smoothstep(-1.0, 0.6, vQ.y) * smoothstep(1.0, 0.8, vQ.y) * vCol.a; c = vCol.rgb * (add > 0.5 ? vec3(vK.z) : (vU + vF));
     } else if (vK.x > -3.5) {
       float d = length(vQ); a = smoothstep(0.62, 0.93, d) * smoothstep(1.0, 0.95, d) * vCol.a; c = vCol.rgb * vK.z;
       if (a < 0.004) discard;
     } else {
-      float d = length(vQ), w = d + 0.10 * sin(atan(vQ.y, vQ.x) * 7.0) + 0.05 * sin(atan(vQ.y, vQ.x) * 17.0 + 1.0);
-      a = smoothstep(1.0, 0.25, w) * vCol.a; if (a < 0.01) discard;
+      // tache irrégulière : la densité d'une image de fumée sert de masque
+      float d = length(vQ), m = texture(tFlip, vec3((vQ * 0.42 + 0.5 + vec2(4.0, 3.0)) * 0.125, 0.0)).a;
+      a = smoothstep(1.0, 0.2, d + 0.55 * (0.6 - m)) * vCol.a; if (a < 0.01) discard;
       c = vCol.rgb * (vU + vF);
     }
     gl_FragColor = vec4(c, 1.0);
@@ -236,7 +238,7 @@ export class Particles {
       tFlip: { value: white }, uDynPos: G.uDynPos, uDynCol: G.uDynCol, uDynCount: G.uDynCount,
     };
     this.mat = new THREE.ShaderMaterial({
-      defines: { FX_DYN: 0 }, uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, fog: true,
+      defines: { FX_DYN: 0 }, uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
     this.mesh = new THREE.Mesh(g, this.mat);
@@ -322,7 +324,7 @@ export class Particles {
     if (vel && e.inherit) { const h = e.inherit * (0.9 + 0.2 * R()); vx += vel.x * h; vy += vel.y * h; vz += vel.z * h; }
     const sc = (e.scale ? e.scale[0] + (e.scale[1] - e.scale[0]) * R() : 1) * size, life = e.life[0] + (e.life[1] - e.life[0]) * R();
     // la poussière et les gravillons prennent la couleur du sol du circuit
-    const c = tint || (t.lit && !t.emit && t.c0 === 0xffffff && t.c1 === 0xffffff && e.type !== 'drop' ? this.dust : WHITE);
+    const c = (tint && !t.lit) ? tint : (t.lit && !t.emit && t.c0 === 0xffffff && t.c1 === 0xffffff && e.type !== 'drop' ? this.dust : WHITE);
     this.spawn(ty, x + (R() - 0.5) * 2 * at, y + (R() - 0.5) * 2 * at * (e.ring ? 0.2 : 0.7), z + (R() - 0.5) * 2 * at, vx, vy, vz, life, sc, floor, c.r, c.g, c.b, alpha);
   }
 
