@@ -15,7 +15,7 @@ const reach = (size) => T.impostorDist * Math.min(7, Math.max(0.4, Math.pow(size
 export class InstanceField {
   constructor(group, fogFar) {
     this.group = group; this.fogFar = fogFar;
-    this.sets = []; this.cells = new Map(); this.list = [];
+    this.sets = []; this.lists = new Map(); this.cells = new Map(); this.list = [];
     this.imp = new ImpostorAtlas(0);
     this.planes = new Float64Array(24);
     this.last = { x: 1e9, y: 0, z: 0, fx: 0, fy: 0, fz: 0 };
@@ -61,18 +61,12 @@ export class InstanceField {
       cell.far = Math.max(cell.far, far + r);
     });
     s.data = null;
-    const dyn = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * k), k); a.setUsage(THREE.DynamicDrawUsage); a.range = { start: 0, count: 0 }; return a; };
+    // éboulis et blocs partagent les mêmes maillages : même liste, donc même appel de dessin
     for (const parts of lods) {
-      const list = { mat: dyn(16), gi: dyn(4), col: s.col ? dyn(3) : null, meshes: [], n: 0 };
-      for (const p of parts) {
-        const geo = shareGeometry(p.geo), mesh = new THREE.InstancedMesh(geo, p.mat, 0);
-        mesh.instanceMatrix = list.mat;
-        geo.setAttribute('aGI', list.gi);
-        if (p.tint && list.col) mesh.instanceColor = list.col;
-        mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false;
-        mesh.name = 'props'; mesh.renderOrder = def.order || (p.leaf ? 1 : 0);
-        this.group.add(mesh); list.meshes.push(mesh);
-      }
+      const key = parts.map((p) => p.geo.uuid + p.mat.uuid).join();
+      let list = this.lists.get(key);
+      if (!list) this.lists.set(key, list = { parts, order: def.order, max: 0, col: !!s.col, meshes: [], n: 0 });
+      list.max += n;
       s.lists.push(list);
     }
     if (def.impostor) { s.imp = this.imp.add(lods[0]); this.imp.max += n; }
@@ -81,6 +75,20 @@ export class InstanceField {
   }
 
   finalize() {
+    this.draws = [...this.lists.values()];
+    for (const list of this.draws) {
+      const dyn = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(list.max * k), k); a.setUsage(THREE.DynamicDrawUsage); a.range = { start: 0, count: 0 }; return a; };
+      list.mat = dyn(16); list.gi = dyn(4); list.col = list.col ? dyn(3) : null;
+      for (const p of list.parts) {
+        const geo = shareGeometry(p.geo), mesh = new THREE.InstancedMesh(geo, p.mat, 0);
+        mesh.instanceMatrix = list.mat;
+        geo.setAttribute('aGI', list.gi);
+        if (p.tint && list.col) mesh.instanceColor = list.col;
+        mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false;
+        mesh.name = 'props'; mesh.renderOrder = list.order || (p.leaf ? 1 : 0);
+        this.group.add(mesh); list.meshes.push(mesh);
+      }
+    }
     this.list = [...this.cells.values()];
     this.list.forEach((c, i) => {
       c.id = i; c.x = (c.x0 + c.x1) / 2; c.y = (c.y0 + c.y1) / 2; c.z = (c.z0 + c.z1) / 2;
@@ -121,7 +129,7 @@ export class InstanceField {
     if (moved < 0.8 && _v.x * l.fx + _v.y * l.fy + _v.z * l.fz > 0.99995 && l.off === pvsOff) return;
     l.x = camPos.x; l.y = camPos.y; l.z = camPos.z; l.fx = _v.x; l.fy = _v.y; l.fz = _v.z; l.off = pvsOff;
     this.frustum(camera, xr ? 0.86 : 0.96);
-    for (const s of this.sets) for (const t of s.lists) t.n = 0;
+    for (const t of this.draws) t.n = 0;
     const imp = this.imp, has = imp.rows.length > 0;
     let ni = 0, cells = 0, inst = 0;
     const cx = camPos.x, cy = camPos.y, cz = camPos.z;
@@ -162,7 +170,7 @@ export class InstanceField {
         }
       }
     }
-    for (const s of this.sets) for (const t of s.lists) {
+    for (const t of this.draws) {
       const vis = t.n > 0;
       for (const m of t.meshes) { m.count = t.n; m.visible = vis; }
       if (vis) { flush(t.mat, t.n); flush(t.gi, t.n); if (t.col) flush(t.col, t.n); }

@@ -5,12 +5,13 @@ import * as THREE from 'three';
 import { mulberry32 } from '../util.js';
 import { bake } from '../gfx/bake.js';
 import { G } from '../gfx/shared.js';
+import { T } from '../gfx/tier.js';
 import { Geo, xf } from '../gfx/geo/builder.js';
 import { bakeVertexAO } from '../gfx/geo/process.js';
 import { geoMat, chain, clothMaterial } from '../gfx/geo/mat.js';
 
 const TAU = Math.PI * 2;
-const bar = (g, a, b, r, s = 5) => g.tube([[...a, r], [...b, r]], s, {});
+const bar = (g, a, b, r, s = 5) => g.tube([[...a, r], [...b, r]], T.lodBias < 1 ? Math.max(3, s - 2) : s, {});
 
 // Poutre en treillis carré le long de X : membrures et diagonales.
 function truss(g, len, w, h, n, r = 0.09) {
@@ -58,6 +59,7 @@ export function buildStartArea(env) {
   const e = t.width[0] / 2, el = !!env.elevated;
   const metal = new Geo(), stone = new Geo(), toile = new Geo(), glow = new Geo();
   const lit = th.facade ? th.facade.lit : 0xffd8a0;
+  env.startMeshes = [];
   const crowd = []; // matrices des silhouettes : [x, y, z, lacet, excitation]
   // repère local d'une abscisse s ; dy(lat, z) = hauteur du sol relative à la piste
   const at = (s, fn) => {
@@ -203,13 +205,22 @@ export function buildStartArea(env) {
     if (!g.count) return;
     const geo = g.build({ uv: name === 'cloth' });
     if (ao) bakeVertexAO(geo, { strength: 0.6, res: 150, curv: true });
-    const m = new THREE.Mesh(geo, mat); m.name = 'start:' + name; m.matrixAutoUpdate = false; env.group.add(m);
+    const m = new THREE.Mesh(geo, mat); m.name = 'start:' + name; m.matrixAutoUpdate = false; env.group.add(m); env.startMeshes.push(m);
   };
   add(metal, geoMat({ vertexColors: true, layer: 'metalPainted', mapping: 'triplanar', uvScale: 2.5, roughness: 0.6, metalness: 0.3, wear: 0.6, dirt: 0.5 }), 'metal', false);
   add(stone, geoMat({ vertexColors: true, layer: el ? 'concrete' : B.houseLayer || 'clay', mapping: 'triplanar', uvScale: 4, roughness: 0.92, wear: 0.4, dirt: 0.6 }), 'stone', true);
   add(toile, clothMaterial({ vertexColors: true, roughness: 0.85 }), 'cloth', false);
   { const m = new THREE.MeshBasicMaterial({ vertexColors: true }); m.color.setScalar(3); add(glow, m, 'glow', false); }
-  env.group.add(buildCrowd(env, crowd, [S.awnings[0], S.awnings[1], 0xe8dcc8, 0x5a4a3a, 0x8a3a2a, 0x3a4a5a, 0xc8a050]));
+  env.crowd = buildCrowd(env, crowd, [S.awnings[0], S.awnings[1], 0xe8dcc8, 0x5a4a3a, 0x8a3a2a, 0x3a4a5a, 0xc8a050]);
+  env.group.add(env.crowd);
+}
+
+// Au loin, la zone de départ se fond dans la brume : on cesse de la soumettre (foule d'abord).
+export function updateStartArea(env, camPos) {
+  const t = env.track, d = Math.hypot(camPos.x - t.px[0], camPos.z - t.pz[0]);
+  const near = d < Math.min(1500, env.theme.fogFar * 0.8);
+  for (const m of env.startMeshes) m.visible = near;
+  env.crowd.visible = d < 520;
 }
 
 // Spectateurs : silhouettes de 34 triangles, sautillement et bras levés dans le vertex shader.

@@ -157,7 +157,7 @@ function makeContext(env) {
 // Transforme les `count` premiers placements en tableaux d'instances, répartis entre les variantes du modèle.
 function addPlaced(env, ctx, field, S, count) {
   ctx.P = S.P;
-  const model = S.def.make(ctx), nv = model.variants.length;
+  const model = S.def.make(ctx), nv = T.lodBias > 0.5 ? model.variants.length : 1; // basse : une seule variante, moitié moins d'appels
   const def = { ...S.def, ...model };
   const tint = model.tint ? model.tint.map((c) => new THREE.Color(c)) : null;
   for (let v = 0; v < nv; v++) {

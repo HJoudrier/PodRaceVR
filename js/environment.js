@@ -4,7 +4,7 @@ import { buildSky, updateSky } from './world/sky.js';
 import { Relief, buildTerrain } from './world/terrain.js';
 import { buildWater, updateWater } from './world/water.js';
 import { buildProps, updateProps } from './world/scatter.js';
-import { buildStartArea } from './world/startArea.js';
+import { buildStartArea, updateStartArea } from './world/startArea.js';
 import { Weather, Traffic } from './weather.js';
 import { biomeOf } from './gfx/geo/biomes.js';
 
@@ -136,6 +136,7 @@ export class Environment {
     updateSky(this, camPos, dt);
     updateWater(this, camPos, dt);
     updateProps(this, camera, camPos, dt);
+    updateStartArea(this, camPos);
     if (this.weather) for (const l of this.weather.layers) l.points.visible = !covered; // pas de pluie dans un tunnel
     if (this.weather && this.weather.layers.length && !covered) {
       this.weather.update(dt, camPos, pixelScale);

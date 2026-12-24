@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../util.js';
 import { bake } from '../gfx/bake.js';
+import { T } from '../gfx/tier.js';
 import { geoMat } from '../gfx/geo/mat.js';
 import { vnoise2, vfbm2, ridged2 } from '../gfx/geo/noise.js';
 
@@ -250,11 +251,12 @@ export function* buildTerrain(env) {
     col[4 * i] = Math.min(65535, c.r * 65535); col[4 * i + 1] = Math.min(65535, c.g * 65535); col[4 * i + 2] = Math.min(65535, c.b * 65535); col[4 * i + 3] = 65535;
     if (lm) { bake.terrainUV(x, z, uv); lm[2 * i] = uv.x; lm[2 * i + 1] = uv.y; }
   }
-  // dalles éliminables : 1152 m près de la piste, 4608 m au loin
+  // dalles éliminables : 1152 m près de la piste (2304 m quand les appels sont comptés), 4608 m au loin
+  const side = T.lodBias < 1 ? 2304 : 1152;
   const tiles = new Map(), x0 = env.center.x - WORLD / 2, z0 = env.center.z - WORLD / 2;
   for (let t = 0; t < nt; t++) {
     const a = idx[3 * t], b = idx[3 * t + 1], q = idx[3 * t + 2], x = (P[3 * a] + P[3 * b] + P[3 * q]) / 3 - x0, z = (P[3 * a + 2] + P[3 * b + 2] + P[3 * q + 2]) / 3 - z0;
-    const far = R.farDistance(x + x0, z + z0) > 620, s = far ? 4608 : 1152, k = (far ? 1e6 : 0) + Math.floor(z / s) * 1000 + Math.floor(x / s);
+    const far = R.farDistance(x + x0, z + z0) > 620, s = far ? 4608 : side, k = (far ? 1e6 : 0) + Math.floor(z / s) * 1000 + Math.floor(x / s);
     let l = tiles.get(k); if (!l) tiles.set(k, l = []); l.push(t);
   }
   const map = new Int32Array(n).fill(-1);
