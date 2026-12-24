@@ -21,6 +21,7 @@ import { T, setTier } from './gfx/tier.js';
 import { G } from './gfx/shared.js';
 import { dynLights } from './gfx/lights.js';
 import { bake } from './gfx/bake.js';
+import { preloadTextures } from './gfx/materials/index.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -43,6 +44,7 @@ renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local');
 renderer.xr.setFoveation(1);
 document.body.appendChild(renderer.domElement);
+preloadTextures(renderer); // transcodeur + couches demandées ; ne bloque jamais
 
 const motionBlur = new MotionBlur(renderer);
 // étalement maximal du flou (fraction de la distance au point de fuite) et allongement des traînées

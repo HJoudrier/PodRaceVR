@@ -1,23 +1,14 @@
-// Matériaux "cartoon" : ombrage en paliers (cel shading) + contours par coque inversée.
+// toon() : raccourci historique vers le matériau PBR du jeu (js/gfx/materials). Outils de géométrie colorée et contours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+import { pbr } from './gfx/materials/index.js';
 
-let gradientMap = null;
-export function getGradientMap() {
-  if (!gradientMap) {
-    // 3 paliers de lumière : ombre / mi-teinte / plein soleil
-    const data = new Uint8Array([90, 170, 255]);
-    gradientMap = new THREE.DataTexture(data, data.length, 1, THREE.RedFormat);
-    gradientMap.minFilter = THREE.NearestFilter;
-    gradientMap.magFilter = THREE.NearestFilter;
-    gradientMap.generateMipmaps = false;
-    gradientMap.needsUpdate = true;
-  }
-  return gradientMap;
-}
-
+// Appels d'origine (couleur, sommets colorés, texture peinte) : la couche de détail est choisie toute seule au premier rendu.
+// Dès qu'un champ de pbr() est donné, l'appelant sait ce qu'il veut : on n'ajoute rien.
+const PLAIN = new Set(['color', 'vertexColors', 'emissive', 'emissiveIntensity', 'side', 'map', 'name', 'fog']);
 export function toon(params = {}) {
-  return new THREE.MeshToonMaterial({ gradientMap: getGradientMap(), ...params });
+  const auto = Object.keys(params).every((k) => PLAIN.has(k));
+  return pbr(auto ? { ...params, auto: true, mapping: params.map ? 'world' : 'triplanar' } : params);
 }
 
 const outlineCache = new Map();
@@ -94,7 +85,7 @@ export function mergeColored(list) {
   return mergeGeometries(prepared, false);
 }
 
-// Crée un mesh cartoon + son contour, regroupés.
+// Crée un maillage + son contour, regroupés.
 export function toonMesh(geo, mat, outline = 0.05) {
   const group = new THREE.Group();
   const mesh = new THREE.Mesh(geo, mat);
