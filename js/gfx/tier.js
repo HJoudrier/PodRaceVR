@@ -30,7 +30,7 @@ export const TIERS = {
   haute: { ...BASE },
   moyenne: {
     ...BASE, name: 'moyenne', density: 0.75, texSize: 512, detailNormals: false, antiTile: false, clearcoat: false, dynLights: 2, aniso: 4,
-    shadowMap: 1024, cascades: 1, shadowDistance: 70, ssao: false, godrays: false, dof: false, volumetricClouds: false, waterQuality: 1, grass: 0.4, msaa: 2, capsules: 6,
+    shadowMap: 1024, cascades: 1, shadowDistance: 50, ssao: false, godrays: false, dof: false, volumetricClouds: false, waterQuality: 1, grass: 0.4, msaa: 2, capsules: 6,
     impostorDist: 160, lodBias: 0.75, particles: 0.7, budget: { calls: 130, tris: 380000 },
   },
   vr: {

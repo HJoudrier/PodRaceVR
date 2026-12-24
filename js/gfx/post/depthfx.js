@@ -132,13 +132,13 @@ const RAYS = /* glsl */`
 // Marche en espace vue à pas croissant, affinée par dichotomie ; a = confiance x Fresnel.
 const SSR = /* glsl */`
   uniform highp sampler2D tZ; uniform sampler2D tColor; uniform vec2 uSize; uniform mat4 uViewInv; uniform float uWater; uniform float uWet;
-  uniform vec3 uUpV; uniform float uFrame; ${VIEWPOS} ${IGN}
+  uniform vec3 uUpV; ${VIEWPOS} ${IGN}
   varying vec2 vUv;
   float Z( vec2 uv ) { return texture2D( tZ, uv ).r; }
   void main() {
     gl_FragColor = vec4( 0.0 );
     float z = Z( vUv );
-    if ( z > 400.0 ) return;
+    if ( z > 260.0 ) return;
     vec2 px = 1.0 / uSize;
     vec3 P = viewPos( vUv, z );
     float zr = Z( vUv + vec2( px.x, 0.0 ) ), zt = Z( vUv + vec2( 0.0, px.y ) ), zl = Z( vUv - vec2( px.x, 0.0 ) ), zb = Z( vUv - vec2( 0.0, px.y ) );
@@ -148,13 +148,13 @@ const SSR = /* glsl */`
     float up = dot( N, uUpV );
     float wy = ( uViewInv * vec4( P, 1.0 ) ).y;
     float water = 1.0 - smoothstep( 0.4, 0.9, abs( wy - uWater ) );
-    float k = max( water, uWet * smoothstep( 0.94, 0.99, up ) );
+    float k = max( water, uWet * smoothstep( 0.94, 0.99, up ) ) * ( 1.0 - smoothstep( 90.0, 260.0, z ) );
     if ( k < 0.02 || up < 0.85 ) return;
     N = normalize( mix( N, uUpV, 0.8 ) );
     vec3 V = normalize( P ), R = reflect( V, N );
     if ( R.z > 0.2 ) return;
     float fres = 0.02 + 0.98 * pow( 1.0 - max( 0.0, dot( -V, N ) ), 5.0 );
-    float stp = 0.02 * z + 0.25, t = stp * ( 0.3 + ign( gl_FragCoord.xy + uFrame * 5.588 ) ), pt = 0.0;
+    float stp = 0.02 * z + 0.25, t = stp * ( 0.6 + 0.4 * ign( gl_FragCoord.xy ) ), pt = 0.0;
     vec2 hit = vec2( -1.0 );
     for ( int i = 0; i < 28; i ++ ) {
       vec3 q = P + R * t;
@@ -191,7 +191,7 @@ export class DepthFx {
     const blur = () => fullscreenMaterial(BLUR, { tSrc: u(), uDir: u(new THREE.Vector2()) });
     this.blurX = blur(); this.blurY = blur();
     this.rays = fullscreenMaterial(RAYS, { tZ: u(), uSun: this.sunUv, uAspect: u(1) });
-    this.ssr = fullscreenMaterial(SSR, { tZ: u(), tColor: u(), uSize: u(new THREE.Vector2()), uProj: this.proj, uViewInv: this.viewInv, uWater: G.uWaterLevel, uWet: G.uWet, uUpV: this.upV, uFrame: this.frame });
+    this.ssr = fullscreenMaterial(SSR, { tZ: u(), tColor: u(), uSize: u(new THREE.Vector2()), uProj: this.proj, uViewInv: this.viewInv, uWater: G.uWaterLevel, uWet: G.uWet, uUpV: this.upV });
   }
 
   passes(w, h, f) {

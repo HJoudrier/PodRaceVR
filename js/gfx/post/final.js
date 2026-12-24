@@ -58,7 +58,7 @@ const FRAG = /* glsl */`
     #endif
     vec3 base = texture2D( tColor, uv ).rgb, c = base;
     #ifdef LENS
-      vec2 ca = q * r2 * uLens * 0.012;
+      vec2 ca = q * r2 * uLens * 0.006;
       c.r = texture2D( tColor, uv + ca ).r; c.b = texture2D( tColor, uv - ca ).b;
     #endif
     float z = vz( uv ), k = 0.0;

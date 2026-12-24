@@ -82,7 +82,7 @@ uniform vec3 hrShadowSun;
       l += hrTap( s.xy + t, s.z, c ) + hrTap( s.xy - t, s.z, c ) + hrTap( s.xy + vec2( t.x, -t.y ), s.z, c ) + hrTap( s.xy + vec2( -t.x, t.y ), s.z, c );
       return l / 16.0;
     #else
-      vec2 t = vec2( HR_SHADOW_TEXEL ) * 0.75;
+      vec2 t = vec2( HR_SHADOW_TEXEL ) * 1.1;
       return 0.25 * ( hrTap( s.xy + t, s.z, c ) + hrTap( s.xy - t, s.z, c ) + hrTap( s.xy + vec2( t.x, -t.y ), s.z, c ) + hrTap( s.xy + vec2( -t.x, t.y ), s.z, c ) );
     #endif
   }
