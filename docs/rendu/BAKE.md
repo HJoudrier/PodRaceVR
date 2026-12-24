@@ -11,12 +11,15 @@ js/track.js + sections.js ──> géométrie + lmuv ──┬──> jeu (G.uLi
 - `node tools/bake/bake.mjs --tracks a,b` ou `--all` ; options `--spp 96` (rayons par texel), `--workers 3`, `--out DIR`, `--quiet`.
 - `node tools/bake/test.mjs [circuit]` : BVH contre force brute, four fermé, ciel uniforme, absence de fuite, codec, atlas, absence de NaN.
 - `?bakeview` dans l'URL : n'affiche que la lumière précalculée sur la couleur des matériaux ; `?bakeview=blanc` : sur du gris neutre.
+- Lumière : `js/gfx/atmosphere/model.js` (lot SKY) s'il existe : `sunLight` pour le soleil, `skyRadiance` pour le ciel vu par les rayons
+  (table 128 x 128), `skySH` pour les nappes. Sinon, lumière dérivée des champs du thème. Le journal dit laquelle a servi.
+- Relief : `env.heightAt` ; ombres des décors : `env.props.sets` (lot GEO) s'il existe, plus tout maillage `userData.bakeStatic`.
 - À relancer dès que changent : le tracé, un thème, `track.js`, `sections.js`, le relief (`heightAt`) ou un décor marqué `bakeStatic`.
   Le jeu compare une empreinte (tracé, thème, taille de carte) et l'écrit dans la console si elle diffère, sans s'arrêter.
   L'empreinte **ne voit pas** une retouche de forme dans `track.js` ni dans un décor : relancer à la main dans ce cas.
 
 ### Format (`js/gfx/bakeCodec.js`)
-Un fichier gzip par circuit, sans image. Carte de 2048 x 816 à 1440 texels :
+Un fichier gzip par circuit, sans image. Carte de 2048 x 816 à 2048 x 1440 texels :
 indirect à demi-résolution (luminance) et quart de résolution (chrominance), soleil à pleine résolution (6 bits), sondes.
 En mémoire graphique : une texture RVBA8 à trois niveaux de mipmap, soit 8,8 à 15,5 Mo.
 Densité : piste 0,6 m par texel en long et 0,3 à 0,8 m en travers, bas-côtés 1,25 m, falaises 0,8 m, tunnels 0,9 m, terrain 3 à 7 m
@@ -27,6 +30,24 @@ Pour chaque texel : position, normale et albédo rastérisés depuis la géomét
 0,009 rad ; luminaires visés un par un ; 24 rayons en cosinus dont l'impact est mémorisé, puis 7 itérations de rebond dans l'espace de la
 carte ; débruitage ; 72 rayons de collecte finale qui lisent la radiosité convergée ; second débruitage. C'est donc un lancer de chemins
 dont les sommets, après le premier, sont lus dans un cache de radiance, et non un suivi de chemins complet et non biaisé.
+
+### Mesures
+Machine de développement, 4 cœurs partagés avec d'autres tâches, 3 fils, 96 rayons par texel, ciel et décors des lots SKY et GEO inclus :
+
+| Circuit | Durée | Fichier | Texels enfouis remplacés |
+|---|---|---|---|
+| oumzara | 57 s | 292 Ko | 13,7 % |
+| kaldrun | 60 s | 265 Ko | 8,2 % |
+| ayurelle | 64 s | 212 Ko | 5,2 % |
+| orokhal | 69 à 95 s | 383 Ko | 10,2 % |
+
+Appels / triangles de la scène entière, même caméra, avant (03a7113) puis après, sans les autres lots :
+
+| Vue | Avant | Après |
+|---|---|---|
+| oumzara, départ / canyon / 80 % | 26 / 26 / 51 appels, 292 / 290 / 301 k | 27 / 26 / 57 appels, 224 / 259 / 261 k |
+| nexahl, départ / canyon / 80 % | 30 / 56 / 27 appels, 125 / 147 / 121 k | 31 / 55 / 27 appels, 75 / 75 / 67 k |
+| orokhal, départ / canyon / 80 % | 41 / 46 / 58 appels, 222 / 211 / 200 k | 38 / 48 / 60 appels, 163 / 207 / 159 k |
 
 ## Techniques
 
@@ -47,7 +68,7 @@ Paliers : « tous » = basse, moyenne, vr, haute, ultra (la carte ne coûte qu'u
 | SSGI | non applicable | | | passe plein écran, interdite en VR et sur mobile ; ferait double emploi avec la carte |
 | GI hybride de type Lumen | non applicable | | | rien d'équivalent en WebGL2 |
 | Éclairage indirect à rebonds multiples | précalculé | `solve` | tous | 7 itérations puis collecte finale |
-| Transfert de couleur | précalculé | `surface` | tous | albédo par strate ; saturation réduite de 22 % pour les rebonds (les couleurs des thèmes sont trop pures) |
+| Transfert de couleur | précalculé | `surface` | tous | albédo par strate ; saturation réduite de 32 % pour les rebonds (les couleurs des thèmes sont trop pures) |
 | Occlusion de l'éclairage du ciel | précalculé | `gather` | tous | incluse dans RVB, non séparée du rebond |
 | Normales inclinées | non applicable | | | non stockées ; L1 des sondes pour les mobiles ; correction conseillée à MAT ci-dessous pour le décor |
 | Harmoniques sphériques | précalculé | sondes ordre 1, ciel ordre 2 | tous | convention de `THREE.LightProbe` |
@@ -123,19 +144,28 @@ g.setAttribute('lmuv', new THREE.BufferAttribute(lm, 2)); // + lightmap: true da
 ```
 - Décors fixes qui doivent projeter une ombre précalculée : `mesh.userData.bakeStatic = true` (et `mesh.userData.bakeCount = n` pour ne compter
   que les n premières instances, celles présentes à tous les paliers). La zone de départ est prise par défaut (`bakeStatic = false` pour exclure).
-- `buildStartArea` et `buildProps` doivent s'exécuter dans Node (sans WebGL) ; sinon ils sont ignorés avec un message.
-- Le maillage actuel du terrain (maille de 50 m) dépasse la piste par endroits près des rampes de saut : jusqu'à 0,7 m sur orokhal, et
-  karrokhesh, hukkaroth, halkarim, hyphael. À corriger dans la triangulation, `heightAt` est correct.
+- `buildStartArea`, `buildTerrain` et `buildProps` doivent s'exécuter dans Node (sans WebGL) ; sinon ils sont ignorés avec un message.
+- `env.props.sets[k]` : le précalcul lit `n`, `m` (matrices), `r` (rayon) et `lists[dernier].meshes`. Garder ces champs.
 
-**SKY** : si `buildSky(env)` écrit `G.uSunDir`, `G.uSunColor` et `G.uSkySH` **sans WebGL**, le précalcul les reprend tels quels. Sinon il dérive
-une lumière du thème, et les zones éclairées par la carte ne s'accorderont plus avec les autres.
+**SKY** : rien à faire. `bake.load` rend un éclairage neutre si `theme.time.variant` est défini (`?heure=...`). L'empreinte contient
+`theme.time` et `theme.atmosphere` : changer l'un d'eux demande un nouveau précalcul.
 
-**PIPE** : dans `buildWorld`, après la construction de `env` : `bake.checkTerrain(env);` (avertit si le relief a changé depuis le précalcul).
+**PIPE** : dans `buildWorld`, après la construction de `env` : `bake.checkTerrain(env);` (avertit si le relief a changé depuis le
+précalcul ; sans précalcul, recolore la carte neutre avec le ciel, inconnu au moment du chargement).
 
 ## Limites connues
+- orokhal est sombre et très rouge dans `?bakeview` : la roche y est presque noire et la lave est la source principale. À doser par
+  l'exposition du circuit, pas par le précalcul.
+- Les fichiers `assets/bake` livrés avec ce lot datent d'avant la fusion (lumière du thème, sans décors) : ils sont signalés périmés et
+  doivent être recalculés une fois tous les lots réunis.
 - Le soleil et le ciel sont figés dans la carte : l'heure de la journée ne peut pas changer sans relancer le précalcul. Le soleil direct
   (canal A) se recolore, mais ni sa direction ni le rebond ne suivent.
 - Lumière purement diffuse et non directionnelle.
 - Barrières, balises, nervures, luminaires et éboulis n'ont pas de texel propre : ils lisent celui de la piste ou de la falaise voisine.
 - Terrain : 3 à 7 m par texel, les ombres y sont floues au-delà des bas-côtés.
+- Ombres des décors : calculées à la densité 0,75. En haute et ultra, le quart restant n'a pas d'ombre précalculée ; en basse
+  (densité 0,5), quelques ombres n'ont plus d'objet. Les cailloux de moins de 1,2 m de rayon n'en ont pas. Le feuillage est approché
+  par des cartes opaques réduites de moitié, pas par sa vraie transparence.
+- Les objets touchés par un rayon renvoient la lumière du sol à leur pied, pas la leur : le rebond d'un grand rocher est approximatif.
+- Sur karrokhesh, un poste de pillard (échantillon 1963) se trouve 2,6 m sous la roche visible.
 - Les bannières sont immobiles.

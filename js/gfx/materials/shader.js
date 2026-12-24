@@ -19,7 +19,7 @@ varying vec3 vHrW;
   varying vec2 vHrUv;
 #endif
 #ifdef HR_LM
-  attribute vec2 lmuv; varying vec2 vHrLm;
+  attribute vec2 lmuv; varying highp vec2 vHrLm;
 #endif
 #ifdef HR_AGI
   attribute vec4 aGI; varying mediump vec4 vHrGI;
@@ -116,7 +116,7 @@ uniform float uWet; uniform float uSnow; uniform float uDust; uniform float uWat
   uniform vec4 uDynPos[ ${MAX_DYN} ]; uniform vec3 uDynCol[ ${MAX_DYN} ]; uniform int uDynCount;
 #endif
 #ifdef HR_LM
-  uniform sampler2D uLightMap; uniform float uLightMapScale; varying vec2 vHrLm;
+  uniform sampler2D uLightMap; uniform float uLightMapScale; varying highp vec2 vHrLm;
   vec3 hrLightmap( vec4 t ) { return t.rgb * t.rgb * uLightMapScale; }  // codage de js/gfx/bake.js : racine carrée
 #endif
 #ifdef HR_AGI
@@ -496,7 +496,7 @@ vec3 hrE, hrSkyN = hrSky( hrNw );
 #if defined( HR_LM )
   vec4 hrL = texture2D( uLightMap, vHrLm );
   hrSun = hrL.a;
-  hrE = hrLightmap( hrL ) * clamp( hrLum( hrSkyN ) / max( hrLum( hrSky( hrN ) ), 1e-4 ), 0.55, 1.5 );  // le relief module la carte
+  hrE = hrLightmap( hrL ) * clamp( hrLum( hrSkyN ) / max( hrLum( hrSky( hrN ) ), 1e-4 ), 0.5, 1.6 );  // le relief module la carte
 #elif defined( HR_AGI )
   hrSun = vHrGI.a;
   hrE = vHrGI.rgb * clamp( hrLum( hrSkyN ) / max( hrLum( uSkySH[ 0 ] ) * 0.886227, 1e-4 ), 0.35, 1.6 );

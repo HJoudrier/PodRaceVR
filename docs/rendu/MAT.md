@@ -148,8 +148,5 @@ renderer.initRenderTarget(this.rt);
 
 **SKY** : `setCloudShadow(cloudShadowTexture)` une fois, après la création de la texture. Écrire `G.uSkySH` avant la création des matériaux.
 
-**BAKE** : la carte est lue comme demandé (`v * v * uLightMapScale`, soleil en alpha, modulation 0,55 à 1,5). Émission : veines de roche 0,6 à 6 fois
-`glow` selon le creux ; fenêtres environ 0,8 fois `lit * glow` en moyenne, et non 6, sinon elles saturent. Baisser `EMISSION` des façades d'autant.
-
 **GEO, VFX** : un matériau partagé entre plusieurs objets ou conservé entre deux circuits doit porter `userData.shared = true`.
 

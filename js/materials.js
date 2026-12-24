@@ -41,11 +41,11 @@ const ROCK_BASE = /* glsl */`
   hrBase *= mix( rc, uTop, S.top );
   hrGlow = mix( uGlow[ i0 ], uGlow[ i1 ], t ) * ( 1.0 - S.top ); hrGlowC = rc;
 }`;
-// Veines lumineuses : plus vives dans les creux de la roche, comme une braise sous la croûte.
+// Veines lumineuses, 6 x glow en moyenne (EMISSION dans tools/bake/scene.mjs) : plus vives dans les creux de la roche, comme une braise sous la croûte.
 const ROCK_POST = /* glsl */`
 {
   float e = smoothstep( 0.62, 0.25, S.h );
-  totalEmissiveRadiance += hrGlowC * hrGlow * ( 0.6 + 5.4 * e * e );
+  totalEmissiveRadiance += hrGlowC * hrGlow * 6.0 * ( 0.45 + 2.2 * e * e );
 }`;
 
 export function rockMaterial(strata, top, bandH = 7, extra = {}, glow = null) {
@@ -88,7 +88,7 @@ const FACADE_BASE = /* glsl */`
   hrBase *= mix( wall, uRoof, roof );
   float lit = mix( step( 0.58, h ), 0.42, far ); h2 = mix( h2, 0.5, far );
   #ifdef HR_CHEAP
-    hrRoom = mix( uWin * 0.5, uLit * 0.55, lit ); hrRoomE = uLit * lit * uWinGlow * ( 0.55 + 0.6 * h2 );
+    hrRoom = mix( uWin * 0.5, uLit * 0.55, lit ); hrRoomE = uLit * lit * uWinGlow * 6.0 * ( 0.6 + 0.8 * h2 );
   #else
     // pièce en trompe-l'oeil : le rayon du regard traverse la vitre et touche le mur du fond, un côté, le sol ou le plafond
     vec3 rd = vec3( dot( - hrV, hrFt ), - hrV.y, - abs( dot( hrV, hrN ) ) - 0.02 );
@@ -102,7 +102,7 @@ const FACADE_BASE = /* glsl */`
     float shade = side * deco * ( 0.35 + 0.65 * smoothstep( -1.2, 1.1, hit.y ) ) * ( 0.75 + 0.25 * hit.z );
     shade = mix( shade, 0.34, far );
     vec3 tone = mix( vec3( 1.0, 0.86, 0.68 ), vec3( 0.82, 0.92, 1.0 ), h2 );     // ampoules chaudes ou froides
-    hrRoomE = uLit * tone * lit * uWinGlow * shade * 2.6 * ( 0.45 + 0.75 * h2 );
+    hrRoomE = uLit * tone * lit * uWinGlow * 6.0 * shade / 0.36 * ( 0.6 + 0.8 * h2 );
     hrRoom = mix( uWin * 0.35, vec3( 0.10 ), 0.3 ) * shade;
   #endif
   hrWin = win; hrPane = pane; hrTilt = ( vec2( h, h2 ) - 0.5 ) * 0.022 * ( 1.0 - far );
