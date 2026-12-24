@@ -484,7 +484,7 @@ vec3 geometryViewDir = ( isOrthographic ) ? vec3( 0, 0, 1 ) : normalize( vViewPo
 #endif
 IncidentLight directLight;
 directLight.visible = true;
-hrNw = inverseTransformDirection( normal, viewMatrix );         // un autre module a pu modifier `normal` entre-temps
+hrNw = inverseTransformDirection( normal, viewMatrix );         // un autre module a pu modifier normal entre-temps
 float hrNV = saturate( dot( hrNw, hrV ) );
 
 // --- éclairement indirect et visibilité du soleil : carte, instance, sonde ou ciel nu
