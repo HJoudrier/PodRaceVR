@@ -1,4 +1,4 @@
-// Volumes de gaz lumineux : flammes de réacteur, arc d'énergie et halos d'un glisseur (un seul appel de rendu, additif), et jets de
+// Volumes de gaz lumineux : flammes de réacteur, arc d'énergie et halos d'un glisseur (un seul appel de rendu), et jets de
 // flammes du circuit. Le cône est parcouru au lancer de rayon dans un cylindre englobant : la forme reste juste sous tous les angles,
 // même vue dans l'axe. Nombre de pas selon le palier ; aucun calcul côté processeur hormis quelques uniforms.
 import * as THREE from 'three';
@@ -58,7 +58,7 @@ const VERT = `
       float flick = 0.94 + 0.06 * sin(uState.x * 61.0 + aFx.z * 40.0) + (1.0 - hp) * 0.45 * h1(floor(uState.x * 14.0) + aFx.z * 7.0);
       float len = (0.55 + 2.9 * thr + 3.2 * boost) * aNoz.w * flick * (0.3 + 0.7 * hp), R = aNoz.z * 1.28;
       vP = vec3(position.xy * R, position.z * len);
-      vK.yzw = vec3((0.25 + 0.75 * thr + 0.9 * boost) * (0.35 + 0.65 * hp), len, aNoz.z);
+      vK.yzw = vec3((0.25 + 0.75 * thr + 0.35 * boost) * (0.35 + 0.65 * hp), len, aNoz.z);
       vec3 off = vec3(0.0, aNoz.x, aNoz.y);
       vCam = -(transpose(mat3(M)) * (M * vec4(off, 1.0)).xyz);
       vec4 mv = M * vec4(vP + off, 1.0);
@@ -79,7 +79,7 @@ const VERT = `
       float face = 0.25 + 0.75 * max(0.0, dot(normalize(-mv.xyz), normalize(M[2].xyz)));
       vK.y = (arc ? uState.w * 0.55 : (0.10 + 0.5 * thr + 0.7 * boost) * face * (0.35 + 0.65 * hp)) * exp(mv.z * 0.0011);
       vK.z = arc ? 1.0 : 0.0;
-      mv.xy += position.xy * (arc ? 0.42 : aNoz.z * (3.1 + 1.2 * boost));
+      mv.xy += position.xy * (arc ? 0.42 : aNoz.z * (2.7 + 0.8 * boost));
       mv.z += arc ? 0.05 : aNoz.z * 0.4;
       gl_Position = vK.y < 0.01 ? vec4(2.0) : projectionMatrix * mv;
     }
@@ -112,19 +112,22 @@ const FRAG = `
         // diamants de Mach : cellules de choc régulières, plus nettes près de la tuyère
         float dia = exp(-pow((fract(k + 0.35) - 0.5) * 4.6, 2.0)) * exp(-pow(r * 2.7, 2.0)) * exp(-k * 0.32);
         float core = exp(-r * r * 7.0) * fall * fall, sheath = exp(-r * r * 2.2) * fall * (0.55 + 0.9 * n);
-        col += (hot * (core * 2.2 + dia * (3.0 + 5.0 * uState.z)) + body * max(0.0, sheath) * 1.7) * smoothstep(1.25, 0.85, r);
+        col += (hot * (core * 1.5 + dia * (3.0 + 3.0 * uState.z)) + body * max(0.0, sheath) * 1.7) * smoothstep(1.25, 0.85, r);
       }
-      col *= ds / R * vK.y * 2.6;
+      col *= ds / R * vK.y * 0.95;
+      col /= 1.0 + 0.20 * max(col.r, max(col.g, col.b));   // vue dans l'axe : le gaz sature sans tout blanchir
     } else if (vK.x < 1.5) {
       float v = abs(vUv2.y);
       col = (vec3(0.8, 0.92, 1.0) * exp(-v * v * 420.0) * 22.0 + uArcCol * (exp(-v * v * 40.0) * 3.2 + pow(max(0.0, 1.0 - v), 3.0) * 0.55)) * vK.y;
     } else {
       float v = length(vUv2), g = pow(max(0.0, 1.0 - v), 2.6);
       if (v > 1.0) discard;
-      col = mix(mix(uFlame, vec3(0.5, 0.75, 1.0), uState.z * 0.7), uArcCol, vK.z) * (g * 1.5 + pow(g, 5.0) * 5.0) * vK.y;
+      col = mix(mix(uFlame, vec3(0.5, 0.75, 1.0), uState.z * 0.7), uArcCol, vK.z) * (g * 0.62 + pow(g, 5.0) * 3.0) * vK.y;
     }
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
+    // un gaz très lumineux efface ce qui est derrière lui : la teinte survit devant un sol clair, avec ou sans post-traitement HDR
+    gl_FragColor.a = min(1.0, max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b))) * 0.92;
     #include <colorspace_fragment>
   }`;
 
@@ -166,7 +169,8 @@ export function makePlume(look, noz, electrode) {
       uEng: { value: [new THREE.Matrix4(), new THREE.Matrix4()] }, uState: { value: new THREE.Vector4() }, uHealth: { value: new THREE.Vector2(1, 1) },
       uArc: { value: new THREE.Vector4(electrode[0], electrode[1], electrode[2], 0.13) }, uFlame: { value: new THREE.Color(look.flame) }, uArcCol: { value: new THREE.Color(look.binder) }, tNoise: NOISE,
     },
-    vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide, transparent: true, depthWrite: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   });
   const mesh = new THREE.Mesh(fxGeometry(noz), mat);
   mesh.renderOrder = 6;

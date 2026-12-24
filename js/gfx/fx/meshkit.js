@@ -140,7 +140,7 @@ export class Kit {
   // Boîte chanfreinée centrée. bev = 0 : boîte simple.
   box(w, h, d, bev = 0.02, band = 'brushed', o = {}) {
     this.begin();
-    const B = BAND[band], H = [w / 2, h / 2, d / 2], b = Math.min(bev, H[0] * 0.8, H[1] * 0.8, H[2] * 0.8);
+    const soft = band === 'leather' || band === 'cloth' || band === 'plain', B = BAND[band], H = [w / 2, h / 2, d / 2], b = Math.min(bev, H[0] * 0.8, H[1] * 0.8, H[2] * 0.8);
     const taper = o.taper;                // (p) => déforme le coin
     const V = (x, y, z) => { _p.set(x, y, z); if (taper) taper(_p); return _p.clone(); };
     const face = (ax, s) => {
@@ -163,7 +163,7 @@ export class Kit {
       const poly = (P, dir) => {
         const n = new THREE.Vector3().crossVectors(_t.subVectors(P[1], P[0]), _r.subVectors(P[2], P[0])).normalize();
         const rev = n.dot(dir) < 0; if (rev) n.negate();
-        const I = P.map((p, k) => this.vert(p, n, k * 0.02 + this.uOff, v0, 1));
+        const I = P.map((p, k) => this.vert(p, n, k * 0.02 + this.uOff, v0, soft ? 0 : 0.78));
         for (let k = 2; k < I.length; k++) if (rev) this.tri(I[0], I[k], I[k - 1]); else this.tri(I[0], I[k - 1], I[k]);
       };
       for (let ax = 0; ax < 3; ax++) {

@@ -105,7 +105,7 @@ export function buildEngine(K, look, D, B, d, P) {
         const s = j / (d > 1 ? 4 : 2), r = lerp(hub * 0.9, duct * 0.97, s), tw = lerp(0.5, 1.12, s), u = i / (d > 1 ? 2 : 1) - 0.5;
         const c = lerp(0.8, 1.25, s) * w * 1.35, a = a0 + u * c * Math.sin(tw) / lerp(0.75, 1, s) + 0.12 * s * s;
         return out.set(Math.cos(a) * r, Math.sin(a) * r, zF + u * c * r * Math.cos(tw) * 1.25 + (0.25 - u * u) * 0.05);
-      }, { uv: (u, v) => [u * 0.04 + k * 0.13, lerp(...BAND.brushed, v)], shade: (i, j) => 0.55 + 0.11 * j, flip: true });
+      }, { uv: (u, v) => [u * 0.04 + k * 0.13, lerp(...BAND.brushed, v)], shade: (i, j) => 0.5 + 0.12 * j });
     }
     K.mat(...P.spinner).lathe([[0, zF - sp], [hub * 0.42, zF - sp * 0.8], [hub * 0.82, zF - sp * 0.36], [hub, zF + 0.02]], d > 1 ? 16 : 8, { band: 'brushed' });
     if (d > 1) K.mat(...P.paint2).tube(curve([0, 1, 2, 3, 4, 5].map((k) => { const s = k / 5; return [Math.cos(s * 5) * hub * (0.25 + 0.75 * s), Math.sin(s * 5) * hub * (0.25 + 0.75 * s), zF - sp * (0.86 - 0.86 * s * s)]; }), 12), 0.012, 4, { band: 'plain' });

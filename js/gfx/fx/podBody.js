@@ -81,7 +81,7 @@ export function buildNacelle(K, look, B, d, P, interior) {
   for (const [x, z] of [[rw(zA), zA + 0.1], [rw(0), 0], [rw(0.7), 0.7], [rw(1.1), 1.12]]) loop.push([x, RIM + 0.012, z]);
   const LL = [...loop.map((p) => p), ...loop.map((p) => [-p[0], p[1], p[2]]).reverse()];
   K.mat(...P.leather);
-  if (d) { for (const s of [-1, 1]) K.tube(curve(loop.map((p) => [s * p[0], p[1], p[2]]), [0, 6, 10, 16][d]), 0.052, [0, 6, 8, 12][d], { band: 'leather', width: 1.25 }); } else K.tube([LL[0], LL[3]], 0.05, 4).tube([LL[4], LL[7]], 0.05, 4);
+  if (d) { for (const s of [-1, 1]) K.tube(curve(loop.map((p) => [s * p[0], p[1], p[2]]), [0, 6, 10, 16][d]), (t) => 0.052 * Math.min(1, Math.sqrt(Math.min(t, 1 - t) * 24 + 0.02)), [0, 6, 8, 12][d], { band: 'leather', width: 1.25 }); } else K.tube([LL[0], LL[3]], 0.05, 4).tube([LL[4], LL[7]], 0.05, 4);
 
   // --- arrière : carénage d'appuie-tête, dérive, feu, petits propulseurs
   const tail = [[zB, 1, 0.50], [1.5, 0.97, 0.62], [1.78, 0.84, 0.44], [1.98, 0.62, 0.2]];
@@ -167,7 +167,7 @@ function dash(K, look, B, d, P, W) {
   for (const s of [-1, 1]) { K.push().move(0, s * 0.193, 0.006).box(0.90, 0.026, 0.034, 0.008).pop(); K.push().move(s * 0.437, 0, 0.006).box(0.026, 0.40, 0.034, 0.008).pop(); }
   if (d > 1) for (const x of [-1, 1]) for (const y of [-1, 1]) K.push().move(x * 0.437, y * 0.193, 0.022).mat(...P.brass).rod(0.009, 0, 0.007, 8).pop();
   K.mat(...P.leather).push().move(0, 0.232, 0.03);
-  K.grid(hq ? 28 : 14, 5, (i, j, o) => { const u = (i / (hq ? 28 : 14)) * 2 - 1, a = (j / 5) * PI * 1.15 - 0.5, r = 0.034; return o.set(u * 0.70, Math.sin(a) * r - 0.05 * u * u + 0.018, -Math.cos(a) * r * 2.6 - 0.03 + 0.03 * u * u); }, { flip: true, uv: (u, v) => [u * 0.7, lerp(...BAND.leather, v)] });
+  K.grid(hq ? 28 : 14, 9, (i, j, o) => { const u = (i / (hq ? 28 : 14)) * 2 - 1, a = (j / 9) * 2 * PI - 0.5, r = 0.034 * Math.sqrt(1.0001 - Math.pow(Math.abs(u), 24)); return o.set(u * 0.70, Math.sin(a) * r - 0.05 * u * u + 0.018, -Math.cos(a) * r * 2.6 - 0.03 + 0.03 * u * u); }, { flip: true, uv: (u, v) => [u * 0.7, lerp(...BAND.leather, v)] });
   K.pop();
   // instruments ronds : lunettes en laiton, aiguilles (deux sont animées)
   const dial = (x, y, r, i, needle, ang) => {
@@ -295,7 +295,7 @@ export function buildPilot(K, look, B, d, P, what) {
   K.on(B.chest);
   if (d) {
     for (const s of [-1, 1]) {
-      K.mat(...P.webbing).tube(curve([[s * 0.09, 0.47, 0.88], [s * 0.115, 0.49, 0.76], [s * 0.105, 0.36, 0.655], [s * 0.05, 0.16, 0.695]], hq ? 14 : 7), 0.009, hq ? 8 : 6, { band: 'cloth', width: 2.8 });
+      K.mat(...P.webbing).tube(curve([[s * 0.09, 0.47, 0.90], [s * 0.115, 0.515, 0.76], [s * 0.115, 0.36, 0.638], [s * 0.05, 0.16, 0.682]], hq ? 14 : 7), 0.009, hq ? 8 : 6, { band: 'cloth', width: 2.8 });
       K.mat(...P.suit2).push().move(s * 0.2, 0.425, 0.775).scale(1, 0.6, 1).ball(0.092, S, 6).pop();
     }
     K.mat(...P.steel).push().move(0, 0.14, 0.695).box(0.075, 0.075, 0.02, 0.008).pop();
@@ -336,13 +336,13 @@ function head(K, B, d, P, S) {
   if (!d) { K.mat(...P.helmet).push().move(c.x, c.y, c.z).ball(0.15, 7, 4).pop(); return; }
   // visage : seul le bas dépasse du casque, des lunettes et du foulard
   K.mat(...P.skin).push().move(0, c.y - 0.035, c.z - 0.02).scale(0.86, 1.12, 1).ball(0.108, S, 8, { band: 'plain' }).pop();
-  if (d > 1) { K.push().move(0, c.y - 0.055, c.z - 0.132).scale(0.8, 1, 1).ball(0.02, 8, 5).pop(); K.mat(...P.mask).push().move(0, c.y - 0.105, c.z - 0.055).scale(0.95, 0.72, 1).ball(0.092, S, 7, { band: 'leather' }).pop(); }
+  if (d > 1) { K.push().move(0, c.y - 0.055, c.z - 0.132).scale(0.8, 1, 1).ball(0.02, 8, 5).pop(); K.mat(...P.scarf).push().move(0, c.y - 0.088, c.z - 0.045).scale(0.97, 0.84, 1.1).ball(0.1, S, 7, { band: 'leather' }).pop(); }
   // casque : calotte, bourrelet, couvre-oreilles, écouteurs
   K.mat(...P.helmet).push().move(c.x, c.y + 0.012, c.z + 0.012).grid(S + 4, 8, (i, j, o) => {
     const a = -(i / (S + 4)) * 2 * PI, f = -Math.sin(a), v = j / 8, low = lerp(1.95, 1.42, clamp(f * 1.4 + 0.1, 0, 1)), t = v * low;   // découpe du visage (f = 1 vers l'avant)
     const r = 0.142; return o.set(Math.cos(a) * Math.sin(t) * r * 0.94, Math.cos(t) * r, Math.sin(a) * Math.sin(t) * r * 1.08);
-  }, { closeU: true, flip: false, uv: (u, v) => [u * 0.3, lerp(...BAND.hull, v * 0.4 + 0.2)] }).pop();
-  K.mat(...P.paint2).push().move(0, c.y + 0.012, c.z + 0.012).grid(2, 10, (i, j, o) => { const t = lerp(-1.25, 1.7, j / 10), x = (i - 1) * 0.026; return o.set(x, Math.cos(t) * 0.1455, Math.sin(t) * 0.1455 * 1.08); }, { flip: false, uv: (u, v) => [v * 0.1, lerp(...BAND.plain, u)] }).pop();
+  }, { closeU: true, flip: true, uv: (u, v) => [u * 0.3, lerp(...BAND.hull, v * 0.4 + 0.2)] }).pop();
+  K.mat(...P.paint2).push().move(0, c.y + 0.012, c.z + 0.012).grid(2, 10, (i, j, o) => { const t = lerp(-1.25, 1.7, j / 10), x = (i - 1) * 0.026; return o.set(x, Math.cos(t) * 0.1455, Math.sin(t) * 0.1455 * 1.08); }, { flip: true, uv: (u, v) => [v * 0.1, lerp(...BAND.plain, u)] }).pop();
   for (const s of [-1, 1]) K.mat(...P.dark).push().move(s * 0.125, c.y - 0.02, c.z + 0.012).rot(0, (s * PI) / 2, 0).lathe([[0.052, -0.015], [0.05, 0.022], [0.03, 0.028], [0, 0.028]], d > 1 ? 16 : 8, { band: 'leather' }).pop();
   // lunettes : sangle, monture, deux verres réfléchissants
   K.mat(...P.dark).push().move(0, c.y + 0.012, c.z + 0.012).rot(-PI / 2, 0, 0).lathe([[0.146, -0.016], [0.1505, -0.012], [0.1505, 0.012], [0.146, 0.016]], S + 4, { band: 'cloth', shape: (a) => [Math.cos(a) * 0.95, Math.sin(a) * 1.08] }).pop();

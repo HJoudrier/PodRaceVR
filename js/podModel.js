@@ -24,8 +24,9 @@ function shadowTexture(look) {
   const W = 128, H = 256, k = H / 17, c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d'), y = (z) => (z + 11) * k;     // le plan couvre z = -11 .. 6
-  g.shadowColor = 'rgba(0,0,0,1)';
-  for (const [blur, a] of [[16, 0.55], [7, 0.6]]) {
+  g.shadowColor = '#000'; g.shadowOffsetX = W * 4;         // seule l'ombre floue tombe dans l'image
+  g.translate(-W * 4, 0);
+  for (const [blur, a] of [[34, 0.45], [14, 0.40]]) {
     g.globalAlpha = a; g.shadowBlur = blur;
     for (const s of [-1, 1]) {
       const x = W / 2 + (s * look.spacing * W) / 13, r = (look.rad * W) / 6.5;
@@ -152,8 +153,8 @@ export function animatePod(pod, st, time, dt) {
   s.thr = damp(s.thr, thr, 10, h);
 
   // --- réacteurs : roulis, flottement, vibrations, soufflantes, gouvernes
+  // (rotation.x, rotation.y et position.x d'enginePair appartiennent à Racer.syncModel : retard des réacteurs)
   pod.enginePair.rotation.z = st.bank;
-  pod.enginePair.rotation.x = clamp(-s.acc.z * 0.0006, -0.03, 0.04);
   pod.enginePair.position.y = E.engineY + Math.sin(time * 2.3 + look.len) * 0.07;
   s.flapH = damp(s.flapH, clamp(-s.acc.y * 0.01 + (thr < 0.05 && sf > 0.2 ? 0.5 : 0), -0.4, 0.55), 9, h);
   s.flapV = damp(s.flapV, -st.steer * 0.5, 11, h);

@@ -179,7 +179,7 @@ const FRAG = `
     #include <colorspace_fragment>
     vec3 keep = gl_FragColor.rgb * vAtt;
     #include <fog_fragment>
-    gl_FragColor = vec4(mix(gl_FragColor.rgb, keep, add) * a, a * (1.0 - add));
+    gl_FragColor = vec4(mix(gl_FragColor.rgb, keep, add) * a, a * max(1.0 - add, 0.8 * min(1.0, max(keep.r, max(keep.g, keep.b)))));
   }`;
 
 // Grains portés par l'air près de la caméra, étirés par la vitesse : boîte périodique liée au monde, rien à calculer côté processeur.

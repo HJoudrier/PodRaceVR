@@ -74,7 +74,7 @@ const APPLY = `
   roughnessFactor = mix(clamp(vSurf.x * podOrm.g * 2.0, 0.07, 1.0), 0.42, podChip);
   metalnessFactor = max(vSurf.y, podChip * 0.9);
   float podHeat = max(0.0, vSurf.z * 2.0 - 1.0) * uHeat;
-  totalEmissiveRadiance += vSurf.z < 0.5 ? diffuseColor.rgb * vSurf.z * 24.0 : vec3(9.0, 2.3 * podHeat, 0.75 * podHeat * podHeat) * podHeat * podHeat;
+  totalEmissiveRadiance += vSurf.z < 0.5 ? diffuseColor.rgb * vSurf.z * 24.0 : vec3(3.4, 0.75 * podHeat, 0.16 * podHeat * podHeat) * podHeat * podHeat;
   #include <lights_physical_fragment>
   #ifdef USE_CLEARCOAT
     material.clearcoat *= (1.0 - metalnessFactor) * smoothstep(0.62, 0.5, vSurf.x) * podOrm.r;
@@ -86,6 +86,7 @@ export function mobileMaterial(params) {
   if (toon({}).isMeshStandardMaterial) return toon(params);
   const p = { ...params };
   for (const k of PBR_ONLY) delete p[k];
+  if (!p.clearcoat) { delete p.clearcoat; delete p.clearcoatRoughness; }
   return p.clearcoat ? new THREE.MeshPhysicalMaterial(p) : new THREE.MeshStandardMaterial(p);
 }
 
