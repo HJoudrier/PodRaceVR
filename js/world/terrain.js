@@ -163,7 +163,7 @@ function tessellate(env, relief) {
     if ((x & s) && (y & s)) { activate(x - s, y - s); activate(x + s, y - s); activate(x - s, y + s); activate(x + s, y + s); }
     else { activate(x - s, y); activate(x + s, y); activate(x, y - s); activate(x, y + s); }
   };
-  const nn = { d: 0, i: -1 };
+  const nn = { d: 0, i: -1 }, slack = T.lodBias < 0.6 ? 0.0045 : 0.0019; // écart toléré par mètre de distance à la piste
   const refine = (ax, ay, bx, by, cx, cy) => {
     if (Math.abs(ax - cx) + Math.abs(ay - cy) <= 1) return;
     const mx = (ax + bx) >> 1, my = (ay + by) >> 1, L = Math.hypot(ax - bx, ay - by) * cell;
@@ -172,7 +172,7 @@ function tessellate(env, relief) {
     if (D < 420) { env.grid.nearest(wx, wz, 300, nn); D = (nn.i < 0 ? Math.max(300, D) : nn.d) - L * 0.45; }
     const want = 8 + Math.max(0, D - 45) * 0.13;
     if (L <= want) return;
-    if (L > want * 3.2 || Math.abs(H(mx, my) - (H(ax, ay) + H(bx, by)) / 2) > 0.1 + Math.max(0, D) * 0.0019) {
+    if (L > want * 3.2 || Math.abs(H(mx, my) - (H(ax, ay) + H(bx, by)) / 2) > 0.1 + Math.max(0, D) * slack) {
       activate(mx, my);
       refine(cx, cy, ax, ay, mx, my); refine(bx, by, cx, cy, mx, my);
     }

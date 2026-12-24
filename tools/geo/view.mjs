@@ -97,7 +97,11 @@ for (const id of arg('tracks', 'oumzara').split(',')) {
     walk(profile.nodes[0], new Set());
     for (const [k, v] of [...tot].filter(([k, v]) => v > 6 && /\.js/.test(k) && !/three\.module/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 45)) console.log(v.toFixed(0).padStart(6), k);
   }
-  await page.evaluate(async () => { const { R, scene, cam, env } = window.__v; env.update(cam, 0.016, 360, false); R.render(scene, cam); if (window.__tex) { await new Promise((f) => setTimeout(f, 300)); await window.__tex.texturesReady(); } });
+  await page.evaluate(async () => { const { R, scene, cam, env } = window.__v;
+    // comme le jeu : l'atlas d'ombres doit exister avant le premier rendu, le matériau y lit un échantillonneur à comparaison
+    const { dynShadows } = await import('/js/gfx/shadows.js').catch(() => ({}));
+    if (dynShadows) { dynShadows.update(R, cam, []); if (dynShadows.rt) R.initRenderTarget(dynShadows.rt); }
+    env.update(cam, 0.016, 360, false); R.render(scene, cam); if (window.__tex) { await new Promise((f) => setTimeout(f, 300)); await window.__tex.texturesReady(); } });
   const shots = [];
   for (const at of o.at) {
     const r = await page.evaluate(async ({ at, o }) => {
