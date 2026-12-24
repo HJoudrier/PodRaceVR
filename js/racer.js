@@ -4,8 +4,18 @@ import { physicsFromStats } from './config.js';
 import { DamageSystem } from './damage.js';
 import { buildPod, animatePod, ENGINE_Z, COCKPIT_Z } from './podModel.js';
 import { clamp, lerp, damp, wrapAngle } from './util.js';
+import { spring, springTo, springReset } from './feel/curves.js';
 
 const HOVER = 1.7;
+// Suspension antigravité : pulsation et amortissement du coussin (un seul rebond), garde au sol minimale.
+const SUSP_W = 13, SUSP_Z = 0.72, MIN_CLEAR = 0.8;
+const GRAVITY = 30;
+// Part de la rotation du nez que la trajectoire ne suit pas tout de suite (glisse) ; plus forte au freinage.
+const SLIP = 0.14, SLIP_BRAKE = 0.25;
+// Aspiration : petit gain, identique pour le joueur et les IA.
+const DRAFT_SPEED = 0.025, DRAFT_ACCEL = 0.08;
+// Fenêtre (s) après la lèvre d'un tremplin pendant laquelle un saut un peu trop lent est encore rattrapé.
+const COYOTE = 0.25, COYOTE_VY = 4;
 export const FRONT_R = 2.7;
 export const REAR_R = 1.3;
 
@@ -49,8 +59,22 @@ export class Racer {
     this.hitCooldown = 0;
     this.groundY = 0;
     this.vy = 0;               // vitesse verticale (sauts)
-    this.vyEst = 0;
     this.airborne = false;
+    this.airTime = 0;
+    this.slope = 0;            // pente du sol dans le sens de la marche
+    this.spin = 0;             // rotation parasite après un choc (rad/s)
+    this.draft = 0;            // aspiration derrière un adversaire (0..1), calculée par Race
+    this.surface = 'sand';     // revêtement survolé, mis à jour par Race (joueur)
+
+    // attitude visuelle : ressorts par image, sans effet sur la trajectoire
+    this.bankS = spring();
+    this.pitchS = spring();
+    this.heaveS = spring();    // enfoncement à la réception (IA, dont l'altitude est imposée)
+    this.lagYaw = spring();    // les réacteurs suivent la nacelle avec retard et dépassement
+    this.lagPitch = spring();
+    this._yaw0 = 0; this._speed0 = 0; this._acc = 0; this._air0 = false;
+    this._circles = [{ x: 0, z: 0, r: FRONT_R }, { x: 0, z: 0, r: REAR_R }];
+    this._obs = [];
 
     // IA
     this.ai = {
@@ -65,10 +89,17 @@ export class Racer {
   // centres des deux cercles de collision (avant : réacteurs, arrière : cockpit)
   collisionCircles() {
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-    return [
-      { x: this.pos.x - fx * ENGINE_Z, z: this.pos.z - fz * ENGINE_Z, r: FRONT_R },
-      { x: this.pos.x - fx * COCKPIT_Z, z: this.pos.z - fz * COCKPIT_Z, r: REAR_R },
-    ];
+    const c = this._circles;
+    c[0].x = this.pos.x - fx * ENGINE_Z; c[0].z = this.pos.z - fz * ENGINE_Z;
+    c[1].x = this.pos.x - fx * COCKPIT_Z; c[1].z = this.pos.z - fz * COCKPIT_Z;
+    return c;
+  }
+
+  // Choc : fait basculer la caisse et les réacteurs. side : côté touché (-1 / 1), k : force 0..1.
+  jolt(side, k) {
+    this.bankS.v += side * k * 3.2;
+    this.lagYaw.v += side * k * 1.6;
+    this.pitchS.v -= k * 0.7;
   }
 
   placeOnTrack(track, s, lat) {
@@ -79,6 +110,12 @@ export class Racer {
     this.speed = 0;
     this.vy = 0;
     this.airborne = false;
+    this.spin = 0;
+    this.slope = 0;
+    this.draft = 0;
+    this.bank = 0;
+    for (const k of [this.bankS, this.pitchS, this.heaveS, this.lagYaw, this.lagPitch]) springReset(k);
+    this._yaw0 = this.yaw; this._speed0 = 0; this._acc = 0; this._air0 = false;
     this.hint = p.index;
     this.trackS = track.wrapS(s);
     this.lateral = lat;
@@ -100,8 +137,8 @@ export class Racer {
     this.leverR = input.leverR ?? throttle;
 
     const offF = this.offTrack ? 0.72 : 1;
-    const vmax = ph.maxSpeed * f.topSpeed * (this.boost ? 1.13 : 1) * offF;
-    const acc = ph.accel * f.thrust * (this.boost ? 1.3 : 1);
+    const vmax = ph.maxSpeed * f.topSpeed * (this.boost ? 1.13 : 1) * offF * (1 + DRAFT_SPEED * this.draft);
+    const acc = ph.accel * f.thrust * (this.boost ? 1.3 : 1) * (1 + DRAFT_ACCEL * this.draft);
 
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
@@ -131,8 +168,18 @@ export class Racer {
     }
     if (input.brake > 0.1 && sp > 30) yawRate *= 1 + 0.35 * input.brake; // freinage aérodynamique
     if (vF < 0) yawRate = -yawRate;
-    this.yaw -= yawRate * dt;
-    this.steer = damp(this.steer, input.steer, 8, dt);
+    this.spin *= Math.exp(-5 * dt);
+    this.yaw += (this.spin - yawRate) * dt;
+    this.steer = damp(this.steer, input.steer, 14, dt);
+
+    // glisse : le nez tourne tout de suite, la trajectoire le rejoint avec l'adhérence
+    if (!this.airborne) {
+      const th = yawRate * dt * (SLIP + SLIP_BRAKE * input.brake);
+      const c = Math.cos(th), sn = Math.sin(th);
+      const nF = vF * c + vR * sn;
+      vR = vR * c - vF * sn;
+      vF = nF;
+    }
 
     // adhérence latérale (dérapage contrôlé)
     const grip = ph.grip * (this.offTrack ? 0.6 : 1) * (0.6 + 0.4 * f.steer);
@@ -147,9 +194,8 @@ export class Racer {
 
     this.resolveTrack(dt, track, ctx);
 
-    // inclinaison visuelle
-    const targetBank = -yawRate * 0.42 - vR * 0.004;
-    this.bank = damp(this.bank, clamp(targetBank, -0.6, 0.6), 6, dt);
+    // inclinaison dans les virages (ressort : léger dépassement en sortie de courbe)
+    this.bank = clamp(springTo(this.bankS, clamp(-yawRate * 0.42 - vR * 0.004, -0.6, 0.6), 8.5, 0.72, dt), -0.75, 0.75);
   }
 
   // Projection sur la piste, hauteur, murs du canyon, limites du désert.
@@ -164,12 +210,13 @@ export class Racer {
     const dF = -ENGINE_Z, dR = -COCKPIT_Z;
     const latF = q.lateral + (fx * q.rx + fz * q.rz) * dF;
     const latR = q.lateral + (fx * q.rx + fz * q.rz) * dR;
-    const pts = [[latF, FRONT_R], [latR, REAR_R], [q.lateral, 2.2]];
     let hardLimit, wall;
     if (q.hard) { hardLimit = e + 0.4; wall = true; }
     else { hardLimit = e + 72; wall = false; }
 
-    for (const [lat, r] of pts) {
+    for (let k = 0; k < 3; k++) {
+      const lat = k === 0 ? latF : k === 1 ? latR : q.lateral;
+      const r = k === 0 ? FRONT_R : k === 1 ? REAR_R : 2.2;
       const over = Math.abs(lat) + r - hardLimit;
       if (over > 0) {
         const sgn = Math.sign(lat);
@@ -243,29 +290,39 @@ export class Racer {
     }
     this.groundY = gy;
     const target = gy + HOVER + Math.sin(ctx.time * 2.1 + this.name.length) * 0.08;
+    // vitesse verticale du sol sous le pod : la suspension suit une rampe sans traîner derrière
+    const i1 = (q.index + 1) % track.N;
+    const along = this.vel.x * q.tx + this.vel.z * q.tz;
+    const grade = q.gap ? 0 : (track.py[i1] - track.py[q.index]) / track.step;
+    this.slope = grade * (fx * q.tx + fz * q.tz);
     if (this.airborne) {
       // vol balistique (gravité renforcée : les pods « plaquent » vite au sol)
-      this.vy -= 30 * dt;
-      this.pos.y += this.vy * dt;
+      this.airTime += dt;
       const J = track.jumps[track.jumpOf[q.index]];
+      if (J && q.gap && this.airTime < COYOTE) this.saveJump(track, J, q.s, along);
+      this.vy -= GRAVITY * dt;
+      this.pos.y += this.vy * dt;
       if (q.gap) {
         const landY = J ? track.py[J.land] + HOVER : gy + HOVER;
         if (this.pos.y < landY - 5) { ctx.onFall(this, J); return; }
       } else if (this.pos.y <= target) {
         if (target - this.pos.y > 3.5 && J) { ctx.onFall(this, J); return; } // percute le bord de la réception
         if (this.vy < -15) ctx.onLand(this, -this.vy);
-        this.pos.y = target;
-        this.vy = 0;
+        // le coussin encaisse la chute : la caisse s'enfonce puis remonte
+        this.pos.y = Math.max(this.pos.y, gy + MIN_CLEAR);
+        this.vy = Math.max(this.vy, -12);
         this.airborne = false;
       }
     } else if (target < this.pos.y - 2.2) {
       // le sol se dérobe (bout du tremplin) : envol avec la vitesse verticale acquise sur la rampe
       this.airborne = true;
-      this.vy = clamp(this.vyEst, -4, 12);
+      this.airTime = 0;
+      this.vy = clamp(this.vy, -4, 12);
     } else {
-      const prevY = this.pos.y;
-      this.pos.y = damp(this.pos.y, target, 10, dt);
-      this.vyEst = (this.pos.y - prevY) / Math.max(dt, 1e-4);
+      const w2 = SUSP_W * SUSP_W, c = 2 * SUSP_Z * SUSP_W;
+      this.vy = (this.vy + dt * (w2 * (target - this.pos.y) + c * grade * along)) / (1 + c * dt + w2 * dt * dt);
+      this.pos.y += this.vy * dt;
+      if (this.pos.y < gy + MIN_CLEAR) { this.pos.y = gy + MIN_CLEAR; this.vy = Math.max(this.vy, 0); }
     }
 
     // progression le long de la piste
@@ -275,6 +332,15 @@ export class Racer {
     const dot = fx * q.tx + fz * q.tz;
     if (dot < -0.35 && this.speed > 8) this.wrongWayTime += dt; else this.wrongWayTime = Math.max(0, this.wrongWayTime - dt * 2);
     this.hitCooldown -= dt;
+  }
+
+  // Tolérance au bord des sauts : s'il ne manque qu'un peu d'élan pour atteindre la réception, on le donne.
+  saveJump(track, J, s, along) {
+    let d = J.land * track.step - s;
+    if (d < 0) d += track.length;
+    const T = d / Math.max(12, along);
+    const need = (track.py[J.land] + HOVER - 2.5 - this.pos.y) / T + 0.5 * GRAVITY * T;
+    if (need > this.vy && need - this.vy < COYOTE_VY) this.vy = need;
   }
 
   advanceDistance(s, track) {
@@ -293,7 +359,7 @@ export class Racer {
     const ph = this.phys;
     const f = this.damage.factors();
     const L = track.length;
-    let vmax = ph.maxSpeed * f.topSpeed * skill;
+    let vmax = ph.maxSpeed * f.topSpeed * skill * (1 + DRAFT_SPEED * this.draft);
     if (repairing) vmax *= 0.72;
     const aLat = ph.latAccel * skill * (0.6 + 0.4 * f.steer);
     const brake = ph.brake * 0.85;
@@ -342,11 +408,11 @@ export class Racer {
       if (ds > L / 2) ds -= L;
       if (ds < -4 || ds > 230) continue;
       if (Math.abs(ob.lat) > e + ob.r) continue;
-      obsIn.push({ ob, ds, clear: ob.r + FRONT_R + 2.5 });
+      this.addObs(ob.lat, ds, ob.r + FRONT_R + 2.5);
     }
     if (race && race.hazards) {
       const dz = race.hazards.dangerAhead(s, Math.max(30, this.speed), this._dz || (this._dz = []));
-      for (const d of dz) obsIn.push({ ob: { lat: d.lat }, ds: d.ds, clear: d.clear });
+      for (const d of dz) this.addObs(d.lat, d.ds, d.clear);
       dz.length = 0;
     }
     if (obsIn.length) {
@@ -354,7 +420,7 @@ export class Racer {
       obsIn.sort((a, b) => a.ds - b.ds);
       const horizon = obsIn[0].ds + 90;
       while (obsIn.length && obsIn[obsIn.length - 1].ds > horizon) obsIn.pop();
-      const ok = (c) => c >= -lim && c <= lim && obsIn.every((o) => Math.abs(c - o.ob.lat) >= o.clear);
+      const ok = (c) => c >= -lim && c <= lim && obsIn.every((o) => Math.abs(c - o.lat) >= o.clear);
       if (!ok(target)) {
         let best = null, bc = Infinity;
         const tryC = (c) => {
@@ -362,18 +428,29 @@ export class Racer {
           const cost = Math.abs(c - target) + 0.6 * Math.abs(c - lat);
           if (cost < bc) { bc = cost; best = c; }
         };
-        for (const o of obsIn) { tryC(o.ob.lat - o.clear); tryC(o.ob.lat + o.clear); }
+        for (const o of obsIn) { tryC(o.lat - o.clear); tryC(o.lat + o.clear); }
         tryC(-lim); tryC(lim); tryC(0);
         if (best === null) {
           // aucune ligne totalement libre : on évite au moins l'obstacle le plus proche
           const o = obsIn[0];
-          const left = o.ob.lat - o.clear, right = o.ob.lat + o.clear;
+          const left = o.lat - o.clear, right = o.lat + o.clear;
           best = left > -lim && (right > lim || Math.abs(lat - left) < Math.abs(lat - right)) ? left : right;
         }
         target = best;
       }
     }
-    return { vt, vmax, targetLat: clamp(target, -lim, lim), lim, here, brake };
+    const out = this._planOut || (this._planOut = {});
+    out.vt = vt; out.vmax = vmax; out.targetLat = clamp(target, -lim, lim);
+    out.lim = lim; out.here = here; out.brake = brake;
+    return out;
+  }
+
+  // Ajoute un obstacle à la liste de planLine (objets réutilisés d'un appel à l'autre).
+  addObs(lat, ds, clear) {
+    const n = this._obsIn.length;
+    const o = this._obs[n] || (this._obs[n] = {});
+    o.lat = lat; o.ds = ds; o.clear = clear;
+    this._obsIn.push(o);
   }
 
   // Pilote automatique (après l'arrivée, et pour les tests) : vise un point de la trajectoire planifiée.
@@ -386,7 +463,9 @@ export class Racer {
     const tgt = track.sample(q.s + look, plan.targetLat);
     const dx = tgt.x - this.pos.x, dz = tgt.z - this.pos.z;
     const wantYaw = Math.atan2(-dx, -dz);
-    const dy = wrapAngle(wantYaw - this.yaw);
+    // on vise avec la direction réelle du mouvement (glisse comprise), comme le ferait un pilote
+    const slip = sp > 25 ? wrapAngle(Math.atan2(-this.vel.x, -this.vel.z) - this.yaw) : 0;
+    const dy = wrapAngle(wantYaw - this.yaw - clamp(slip, -0.4, 0.4));
     return {
       throttle: sp < vt ? 1 : 0,
       brake: sp > vt + 6 ? clamp((sp - vt) / 25, 0.2, 1) : 0,
@@ -428,7 +507,7 @@ export class Racer {
     const rubber = 1 - clamp(gap / 1500, -1, 1) * 0.06 * diff.rubber / 0.35;
     const plan = this.planLine(track, race, s, ai.lat, skill * rubber, repairing);
     const vt = plan.vt, vmax = plan.vmax, brake = plan.brake, here = plan.here, lim = plan.lim;
-    const acc = ph.accel * f.thrust * skill;
+    const acc = ph.accel * f.thrust * skill * (1 + DRAFT_ACCEL * this.draft);
     if (this.speed < vt) this.speed += acc * Math.max(0.15, 1 - (this.speed / vmax) ** 2) * dt;
     else this.speed = Math.max(vt, this.speed - brake * dt);
     if (this.speed > vmax) this.speed = damp(this.speed, vmax, 1.5, dt);
@@ -479,7 +558,9 @@ export class Racer {
     const p = track.sample(this.distance, ai.lat, here);
     let yRoad = p.y;
     this.groundY = p.y;
-    if (track.gap[p.index]) {
+    this.airborne = !!track.gap[p.index];
+    this.slope = this.airborne ? 0 : (track.py[(p.index + 1) % track.N] - track.py[p.index]) / track.step;
+    if (this.airborne) {
       // au-dessus du trou d'un saut : trajectoire parabolique de la lèvre à la réception
       const J = track.jumps[track.jumpOf[p.index]];
       if (J) {
@@ -501,30 +582,62 @@ export class Racer {
     this.hint = p.index;
     const curv = track.curvAt(this.distance);
     this.steer = clamp(-curv * 150 - ai.latVel * 0.05, -1, 1);
-    this.bank = damp(this.bank, clamp(curv * this.speed * 0.9 - ai.latVel * 0.02, -0.6, 0.6), 5, dt);
+    this.bank = clamp(springTo(this.bankS, clamp(curv * this.speed * 0.9 - ai.latVel * 0.02, -0.6, 0.6), 7.5, 0.72, dt), -0.75, 0.75);
     this.hitCooldown -= dt;
   }
 
   // ------------------------------------------------------------------ visuel
+  // Attitude de la caisse : elle épouse la pente, se cabre à l'accélération, plonge au freinage, et les
+  // réacteurs, tirés par des câbles, suivent la nacelle avec un temps de retard puis dépassent.
+  updateAttitude(dt) {
+    if (dt <= 0) return;
+    const dYaw = wrapAngle(this.yaw - this._yaw0);
+    this._yaw0 = this.yaw;
+    this._acc = damp(this._acc, clamp((this.speed - this._speed0) / dt, -140, 80), 8, dt);
+    this._speed0 = this.speed;
+    if (this._air0 && !this.airborne) {           // réception
+      this.pitchS.v -= 1.1;
+      if (!this.isPlayer) this.heaveS.v -= 5;
+    }
+    this._air0 = this.airborne;
+    const lift = this.airborne ? clamp((this.isPlayer ? this.vy : 0) * 0.012, -0.16, 0.14) : Math.atan(this.slope);
+    const p0 = this.pitchS.x;
+    springTo(this.pitchS, clamp(lift + this._acc * 0.0009, -0.35, 0.35), 9, 0.7, dt);
+    if (!this.isPlayer) springTo(this.heaveS, 0, SUSP_W, SUSP_Z * 0.8, dt);
+    this.lagYaw.x = clamp(this.lagYaw.x - dYaw * 0.55, -0.13, 0.13);
+    springTo(this.lagYaw, 0, 8, 0.32, dt);
+    this.lagPitch.x = clamp(this.lagPitch.x - (this.pitchS.x - p0) * 0.5, -0.1, 0.1);
+    springTo(this.lagPitch, 0, 9, 0.35, dt);
+  }
+
+  // opts.levelCockpit : vue intérieure (la nacelle ne roule pas) ; opts.vr : casque, l'horizon ne bouge jamais.
   syncModel(time, dt, opts = {}) {
     const m = this.model;
+    this.updateAttitude(dt);
     m.root.visible = !this.destroyed;
     m.root.position.copy(this.pos);
-    m.root.rotation.set(0, this.yaw, 0);
+    m.root.position.y += this.heaveS.x;
+    const pitch = this.pitchS.x;
+    const kp = opts.vr ? 0 : opts.levelCockpit ? 0.6 : 1;
+    m.root.rotation.set(pitch * kp, this.yaw, 0, 'YXZ');
+    // la part de tangage que la nacelle ne prend pas revient aux réacteurs
+    m.enginePair.rotation.x = this.lagPitch.x + pitch * (1 - kp);
+    m.enginePair.rotation.y = this.lagYaw.x;
+    m.enginePair.position.x = -this.lagYaw.x * 2.4;
     const d = this.damage;
-    animatePod(m, {
-      throttle: this.throttle, steer: this.steer, boost: this.boost, bank: this.bank,
-      engineHealth: [d.health.engineL / 100, d.health.engineR / 100],
-      fire: [d.fire.engineL, d.fire.engineR],
-      destroyed: this.destroyed,
-      levelCockpit: opts.levelCockpit,
-      leverL: this.leverL, leverR: this.leverR,
-      binderFlicker: d.health.engineL < 30 || d.health.engineR < 30,
-      speedFactor: Math.min(1.2, Math.abs(this.speed) / 220),
-    }, time, dt);
+    const st = this._st || (this._st = { engineHealth: [1, 1], fire: [false, false] });
+    st.throttle = this.throttle; st.steer = this.steer; st.boost = this.boost; st.bank = this.bank;
+    st.engineHealth[0] = d.health.engineL / 100; st.engineHealth[1] = d.health.engineR / 100;
+    st.fire[0] = d.fire.engineL; st.fire[1] = d.fire.engineR;
+    st.destroyed = this.destroyed;
+    st.levelCockpit = opts.levelCockpit;
+    st.leverL = this.leverL; st.leverR = this.leverR;
+    st.binderFlicker = d.health.engineL < 30 || d.health.engineR < 30;
+    st.speedFactor = Math.min(1.2, Math.abs(this.speed) / 220);
+    animatePod(m, st, time, dt);
     m.shadow.visible = !this.destroyed;
     m.shadow.position.set(this.pos.x, this.groundY + 0.12, this.pos.z);
-    m.shadow.rotation.y = this.yaw;
+    m.shadow.rotation.set(Math.atan(this.slope), this.yaw, 0, 'YXZ');
     const sh = clamp(1 - (this.pos.y - this.groundY - HOVER) * 0.1, 0.3, 1);
     m.shadow.material.opacity = 0.75 * sh;
   }
