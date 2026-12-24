@@ -168,7 +168,7 @@ export async function solve(scene, { spp = 96, workers = 3, log = () => {} } = {
     nearestValid(vF, F.w, F.h, 24, rF);
     const sun = new Uint8Array(nF);
     nearestCopy(S.vis, rF, vF, sun, 1);
-    fadeTerrain(atlas.terrain, ind, H.w, sun, F.w);
+    if (atlas.terrain) fadeTerrain(atlas.terrain, ind, H.w, sun, F.w);
     for (const c of atlas.copies) {
       copyRect(sun, F.w, 1, c, 1); copyRect(ind, H.w, 3, c, 2);
     }
@@ -224,7 +224,7 @@ export function encode(scene, R) {
   for (let i = 0; i < n2; i++) if (R.known[i]) { hist[Math.min(4095, (top(i) * 100) | 0)]++; c++; }
   let acc = 0, b = 0;
   while (b < 4095 && acc < c * 0.998) acc += hist[b++];
-  const scale = Math.max(1, Math.round(b) / 100);
+  const scale = Math.min(10, Math.max(1, Math.round(b) / 100)); // au-delà de 10, le contact des laves sature plutôt que de perdre l'ombre
   const Y = new Uint8Array(n2), co = new Float32Array(n2), cg = new Float32Array(n2);
   let hold = 0, hc = 0, hg = 0;
   for (let i = 0; i < n2; i++) {

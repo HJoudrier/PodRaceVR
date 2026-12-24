@@ -27,6 +27,13 @@ export function matParams(p) {
   return o;
 }
 
+// Réflectance plancher : même une roche volcanique renvoie 4 à 5 % de la lumière ; en dessous, la surface avale tout
+// l'éclairage et disparaît. La teinte est conservée.
+export function lift(hex, min) {
+  const c = new THREE.Color(hex), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  return l >= min ? hex : c.multiplyScalar(min / Math.max(l, 0.004)).getHex();
+}
+
 // Couches de textures par planète : sol des bas-côtés, falaises, arches, revêtement de la piste.
 // Un thème peut les remplacer par `theme.layers = { ground, cliff, arch, road }`.
 const LAYERS = {
@@ -349,8 +356,10 @@ export class Track {
     // l'environnement ne libère que `map` : les autres textures suivent leur matériau
     const { normalMap, roughnessMap } = this.roadTextures;
     if (normalMap) this.parts.road.material.addEventListener('dispose', () => { normalMap.dispose(); roughnessMap.dispose(); });
-    const rock = (name, strata, top, bandH, glow, layer) => new Part(name,
-      rockMaterial(strata, top, bandH, matParams({ layer, mapping: 'triplanar', ...lm }), glow), { bake: { kind: 'rock', strata, top, bandH, glow } });
+    const rock = (name, strata0, top0, bandH, glow, layer) => {
+      const strata = strata0.map((c) => lift(c, 0.04)), top = lift(top0, 0.04);
+      return new Part(name, rockMaterial(strata, top, bandH, matParams({ layer, mapping: 'triplanar', ...lm }), glow), { bake: { kind: 'rock', strata, top, bandH, glow } });
+    };
     const city = th.wallStyle === 'city' && th.facade;
     this.parts.rock = city
       ? new Part('walls', facadeMaterial(th.facade, matParams(lm)), { bake: { kind: 'facade', facade: th.facade } })
@@ -540,11 +549,11 @@ export class Track {
       // bancs alignés sur les strates colorées du matériau (même formule que rockMaterial)
       const b = (f.y + h + Math.sin(wx * 0.011 + wz * 0.007) * 4 + Math.sin(wz * 0.043) * 1.2) / bandH, bi = Math.floor(b), bf = b - bi;
       const hard = noise1(bi * 1.37 + 0.5), next = noise1(bi * 1.37 + 1.87);
-      const ledge = lerp(hard, next, smoothstep(0.86, 1, bf)) * 1.15 - 0.5 * bf;
-      const up = smoothstep(0, 0.28, t);
+      const ledge = lerp(hard, next, smoothstep(0.84, 0.98, bf)) * 2.3 - 1.0 * bf;
+      const up = smoothstep(0, 0.14, t);
       let lo = 0.45 + talus * smoothstep(0, 0.1, t) + (2.2 * t + big + 1.7 * mid * (0.4 + t)) * up
-        + (ledge + 0.75 * noise2(s / 5.5 + o, h / 4.2) + 0.35 * noise2(s / 2.1, h / 1.9 + o)) * up * amp
-        + (2.6 * crack * crack + 1.1 * crack2 * crack2) * up * amp + 3.4 * smoothstep(0.93, 1, t) ** 2;
+        + (ledge + 1.25 * noise2(s / 6.5 + o, h / 4.6) + 0.55 * noise2(s / 2.6, h / 2.1 + o)) * up * amp
+        + (3.4 * crack * crack + 1.7 * crack2 * crack2) * up * amp + 3.4 * smoothstep(0.93, 1, t) ** 2;
       if (lo < 0.45) lo = 0.45 + 0.1 * t;
       out[k++] = lo; out[k++] = h - sink;
     }
@@ -559,16 +568,19 @@ export class Track {
     return out;
   }
 
-  // Façades d'immeubles : soubassement, corniches chanfreinées, retrait puis acrotère et toit.
-  cityProfile(f, side, s, out) {
+  // Façades d'immeubles : corniches chanfreinées, retrait puis acrotère et toit. Les moulures sont calées entre deux
+  // rangées de fenêtres (grille en hauteur monde de facadeMaterial), donc horizontales sur toute une rangée d'immeubles.
+  cityProfile(f, side, s, out, ref) {
     const H = f.H, foot = this.elevated ? this.elevated.floorY - f.y - 5 : -2.5, outer = this.elevated ? foot : -9;
-    const st = 2.5 + 2 * Math.sign(noise1(s / 90 + side * 13));
+    const wh = (this.theme.facade && this.theme.facade.winH) || 3.6, r = ref || { y: this.avgY, H };
+    const snap = (q) => Math.min(wh * (Math.round((r.y + q * r.H) / wh) - 0.12) - f.y, q * H);
+    const st = 2.5 + 2 * Math.sign(noise1(s / 90 + side * 13)), y7 = snap(0.7);
     let k = 0;
     const p = (l, h) => { out[k++] = l; out[k++] = h; };
-    p(0.45, foot); p(0.45, 1.6); p(0.8, 1.95);
-    for (const q of [0.22, 0.46]) { const y = q * H; p(0.8, y); p(0.45, y + 0.35); p(0.45, y + 0.85); p(0.8, y + 1.0); }
-    p(0.8, 0.68 * H); p(0.5, 0.68 * H + 0.3); p(0.5, 0.7 * H + 0.9); p(0.85, 0.7 * H + 0.9); p(0.95, 0.7 * H);
-    p(st + 0.9, 0.7 * H); p(st + 0.9, H - 0.5); p(st + 0.6, H - 0.2); p(st + 0.6, H + 0.9); p(st + 1.1, H + 0.9); p(st + 1.2, H); p(40, H); p(70, H); p(70.5, outer);
+    p(0.45, foot); p(0.45, 0.8); p(0.8, 1.15);
+    for (const q of [0.22, 0.46]) { const y = snap(q); p(0.8, y); p(0.45, y + 0.35); p(0.45, y + 0.85); p(0.8, y + 1.15); }
+    p(0.8, y7 - 0.9); p(0.5, y7 - 0.6); p(0.5, y7 + 0.7); p(0.85, y7 + 0.7); p(0.95, y7);
+    p(st + 0.9, y7); p(st + 0.9, H - 0.5); p(st + 0.6, H - 0.2); p(st + 0.6, H + 0.9); p(st + 1.1, H + 0.9); p(st + 1.2, H); p(40, H); p(70, H); p(70.5, outer);
     return out;
   }
 
@@ -594,12 +606,14 @@ export class Track {
       const ext = { start: (run.start - 1 + this.N) % this.N, n: Math.min(this.N, run.n + 2), loop: run.loop };
       if (run.loop) { ext.start = 0; ext.n = this.N; }
       const S = this.splitRun(ext, PER), R = S.rows + 1;
+      const ref = { y: 0, H: 0 };
+      for (let k = 0; k <= ext.n; k++) { const i = (ext.start + k) % this.N; ref.y += this.py[i] / (ext.n + 1); ref.H = Math.max(ref.H, this.wallH[i]); }
       for (const side of [-1, 1]) {
         const pos = new Float32Array(R * C * 3), acc = new Float64Array(C);
         for (let r = 0; r < R; r++) {
           const q = ext.start + r / PER, s = (q * this.step) % this.length;
           this.frameAt(q, f);
-          if (city) this.cityProfile(f, side, s, prof); else this.rockProfile(f, side, s, prof);
+          if (city) this.cityProfile(f, side, s, prof, ref); else this.rockProfile(f, side, s, prof);
           for (let c = 0; c < C; c++) {
             const l = side * (f.e + prof[c * 2]), o = (r * C + c) * 3;
             pos[o] = f.x + f.rx * l; pos[o + 1] = f.y + prof[c * 2 + 1]; pos[o + 2] = f.z + f.rz * l;
@@ -914,11 +928,12 @@ export class Track {
     }
   }
 
-  // Source surfacique du précalcul : centre, normale (droite locale nr, haut nu), longueur le long de la piste, largeur, radiance.
-  addLamp(i, lat, h, nr, nu, length, width, color, power) {
+  // Source surfacique du précalcul : centre, normale (droite locale nr, haut nu), longueur le long de la piste,
+  // largeur, radiance ; omni : rayonne aussi vers l'arrière.
+  addLamp(i, lat, h, nr, nu, length, width, color, power, omni = false) {
     this.lamps.push({
       x: this.px[i] + this.rx[i] * lat, y: this.py[i] + h, z: this.pz[i] + this.rz[i] * lat,
-      nx: this.rx[i] * nr, ny: nu, nz: this.rz[i] * nr, tx: this.tx[i], tz: this.tz[i], length, area: length * width,
+      nx: this.rx[i] * nr, ny: nu, nz: this.rz[i] * nr, tx: this.tx[i], tz: this.tz[i], length, area: length * width, omni,
       r: color.r * power, g: color.g * power, b: color.b * power,
     });
   }
@@ -977,7 +992,7 @@ export class Track {
     this.group.add(m);
   }
 }
-Track.FACE = 24;
+Track.FACE = 28;
 Track.PLATEAU = [9, 13, 20, 30, 44, 58, 68, 78, 88, 96];
 
 // ---------------------------------------------------------------- petites géométries

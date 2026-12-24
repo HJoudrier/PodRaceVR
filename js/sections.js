@@ -3,7 +3,7 @@
 // tunnels artificiels, colline ou bâtiment qui recouvre le tunnel, portails aux deux entrées.
 import * as THREE from 'three';
 import { facadeMaterial } from './materials.js';
-import { sweepTube, matParams } from './track.js';
+import { sweepTube, matParams, lift } from './track.js';
 import { Part } from './trackMesh.js';
 import { clamp, noise1, noise2 } from './util.js';
 
@@ -12,8 +12,9 @@ const darken = (c, f) => new THREE.Color(c).multiplyScalar(f).getHex();
 export function tunnelStyle(theme) {
   const t = theme.tunnel || {};
   const city = !!theme.elevated || theme.wallStyle === 'city';
+  const min = t.smooth ?? city ? 0.1 : 0.05;
   return {
-    strata: t.strata || theme.strata.map((c) => darken(c, 0.55)),
+    strata: (t.strata || theme.strata.map((c) => darken(c, 0.55))).map((c) => lift(c, min)),
     top: t.top ?? darken(theme.plateau, 0.5),
     bandH: t.bandH ?? 3,
     glow: t.glow || null,
@@ -79,8 +80,9 @@ export function buildSections(track) {
   const lm = { lightmap: true }, layers = track.layers;
   const inner = track.parts.tunnels = track.makePart('tunnels', st.strata, st.top, st.bandH, st.glow, layers.tunnel || (st.smooth ? 'metalPainted' : layers.cliff));
   if (st.emissive) { // lueur propre de la paroi (glace, lagon)
-    inner.material.emissive.set(st.emissive);
-    inner.bake.emissive = st.emissive;
+    const own = new THREE.Color(st.emissive).multiplyScalar(0.4); // discrète : l'essentiel vient des luminaires
+    inner.material.emissive.copy(own);
+    inner.bake.emissive = own.getHex();
   }
   // l'enveloppe se voit aussi de l'intérieur de ses bords (dos des portails) : double face
   const ds = { side: THREE.DoubleSide, ...lm };
@@ -150,25 +152,31 @@ export function buildSections(track) {
 
     // luminaires (boîtier biseauté + verre) et nervures
     const lstep = Math.max(1, Math.round(st.spacing / track.step));
-    const Hw = Math.min(7, h * 0.5), y0 = Hw * 0.8;
+    const Hw = Math.min(7, h * 0.5), y0 = Hw * 0.8, pw = st.smooth ? 1.5 : 1;
     for (let k = 1; k < n; k += lstep) {
       const i = (Tn.i0 + k) % N, e = track.width[i] / 2 + 0.6, key = track.chunkAt(i), uv = track.roadTexel(i, 0);
       const fix = (lat, y, nr, nu, w, len, power) => {
         // repère : axe long = piste, normale (nr, nu) ; le boîtier est un tronc de pyramide
-        const m = track.frameMatrix(i, lat, y), a = nu ? 0 : nr > 0 ? -Math.PI / 2 : Math.PI / 2;
-        if (!nu) m.multiply(new THREE.Matrix4().makeRotationZ(-a + Math.PI)); // fond vers la paroi
+        const m = track.frameMatrix(i, lat, y);
+        if (!nu) m.multiply(new THREE.Matrix4().makeRotationZ((nr * Math.PI) / 2)); // fond vers la paroi
         const body = frustum(w + 0.3, len + 0.4, w + 0.12, len + 0.2, 0.22);
         paintGeo(body, frameCol);
         struct.add(key, body.applyMatrix4(m), () => uv, [null, null]);
+        if (!st.smooth) { // la roche est en retrait : le luminaire tient au bout d'une potence
+          const arm = new THREE.BoxGeometry(0.14, 3, 0.14).translate(0, 1.5, 0);
+          paintGeo(arm, frameCol);
+          struct.add(key, arm.applyMatrix4(m), () => uv, [null, null]);
+        }
         const glass = frustum(w, len, w * 0.8, len * 0.96, 0.1);
         glass.translate(0, -0.22, 0);
         const cnt = Array.from(glass.index.array);
         lens.add(key, glass.applyMatrix4(m), () => [0, 0], [cnt, cnt]);
-        track.addLamp(i, lat + nr * 0.4, y + (nu ? -0.45 : 0), nr, nu, len, w, lightCol, power);
+        // applique : verre bombé qui rayonne dans toutes les directions (halo sur la paroi) ; plafonnier : vers le bas
+        track.addLamp(i, lat + nr * 0.9, y + (nu ? -0.45 : 0), nr, nu, len, w, lightCol, power, !nu);
       };
-      fix(-(e - 0.02), y0, 1, 0, 0.36, 3.2, 26);
-      fix(e - 0.02, y0, -1, 0, 0.36, 3.2, 26);
-      if (((k - 1) / lstep) % 2 === 0) fix(0, h - 0.12, 0, -1, 1.3, 2.4, 13);
+      fix(-(e - 0.02), y0, 1, 0, 0.36, 3.2, 17 * pw);
+      fix(e - 0.02, y0, -1, 0, 0.36, 3.2, 17 * pw);
+      if (((k - 1) / lstep) % 2 === 0) fix(0, h - 0.12, 0, -1, 1.3, 2.4, 22 * pw);
       if (st.ribs) {
         const path = innerProfile(e - 0.2, h - 0.2, true, 0).map(([x, y]) => new THREE.Vector3(x, y, 0));
         track.addTube(tinted(struct, ribCol), i, sweepTube(path, path.map(() => 0.34), 6, 0, 1), { share: { x: uv[0], y: uv[1], n: 0, across: 0 }, lods: false });

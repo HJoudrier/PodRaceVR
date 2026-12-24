@@ -29,8 +29,8 @@ export function parseColor(c, a = 1) {
   return parseColor(parseInt(String(c).slice(1), 16), a);
 }
 
-function dataTexture(data, S, srgb) {
-  const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
+function dataTexture(data, W, H, srgb) {
+  const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
   t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
@@ -41,7 +41,7 @@ function dataTexture(data, S, srgb) {
 }
 
 export function makeRoadTextures(th, hard) {
-  const r = th.road, S = T.texSize >= 1024 ? 1024 : 512;
+  const r = th.road, S = T.texSize >= 1024 ? 1024 : 512, H = 512; // 4 ou 8 cm par texel en travers, 6 cm en long
   const base = parseColor(r.base), dark = parseColor(r.speckDark), light = parseColor(r.speckLight);
   const rd = parseColor(r.rippleDark), rl = parseColor(r.rippleLight), gv = parseColor(r.groove);
   const kA = parseColor(r.kerbA), kB = parseColor(r.kerbB), line = r.line ? parseColor(r.line) : null, sand = parseColor(th.shoulder);
@@ -52,10 +52,10 @@ export function makeRoadTextures(th, hard) {
   for (let i = 0; i < 4096; i++) grain[i] = rnd() * 2 - 1;
   const marks = Array.from({ length: 7 }, () => ({ u: 0.15 + 0.7 * rnd(), v: rnd(), a: 0.012 + 0.02 * rnd(), b: 0.06 + 0.12 * rnd(), k: 0.18 + 0.3 * rnd() }));
 
-  const rgb = new Uint8Array(S * S * 4), hgt = new Float32Array(S * S), rough = new Float32Array(S * S);
+  const rgb = new Uint8Array(S * H * 4), hgt = new Float32Array(S * H), rough = new Float32Array(S * H);
   const KW = 0.042;
-  for (let y = 0; y < S; y++) {
-    const v = y / S, wob = 0.012 * warp(0, v);
+  for (let y = 0; y < H; y++) {
+    const v = y / H, wob = 0.012 * warp(0, v);
     for (let x = 0; x < S; x++) {
       const u = (x + 0.5) / S, o = y * S + x;
       const a = n1(u, v), b = n2(u, v), c = n3(u, v), g0 = grain[(x * 131 + y * 757 + ((x * y) >> 3)) & 4095];
@@ -76,7 +76,7 @@ export function makeRoadTextures(th, hard) {
         scale(1 - 0.5 * joint - 0.4 * ck);
         h += -0.02 * joint - 0.014 * ck + 0.0025 * g0 + 0.003 * c;
         const rubber = groove * (0.55 + 0.45 * st) + 0.35 * Math.max(0, st2) * (1 - groove);
-        mix(gv, clamp(rubber * (0.35 + gv[3]), 0, 0.6));
+        mix(gv, clamp(rubber * (0.25 + gv[3]), 0, 0.42));
         mix(rl, 0.4 * rl[3] * Math.max(0, b)); mix(dark, dark[3] * Math.max(0, c));
         ro = 0.68 - 0.16 * rubber + 0.1 * b + 0.12 * ck;
       } else {
@@ -84,8 +84,12 @@ export function makeRoadTextures(th, hard) {
         const ph = v * 26 + 1.1 * a + 0.5 * n4(u, v), w = Math.sin(ph * Math.PI * 2) * 0.6 + 0.4 * Math.sin(ph * Math.PI * 4 + 1);
         const amp = (1 - 0.8 * groove) * (0.45 + 0.55 * smoothstep(-0.5, 0.6, b + a));
         mix(w > 0 ? rl : rd, (w > 0 ? rl[3] : rd[3]) * Math.abs(w) * amp * 0.85);
-        const peb = smoothstep(0.55, 0.85, c) * (1 - 0.6 * groove);
-        mix(peb > 0.5 ? light : dark, peb * 0.4 + (g0 < -0.6 ? dark[3] : 0));
+        // cailloux : un par maille au plus, position et taille tirées au sort
+        const gx = u * 190, gy = v * 142, ci = Math.floor(gx), cj = Math.floor(gy), id = (ci * 73 + cj * 179) & 4095;
+        const pr = 0.16 + 0.2 * Math.abs(grain[(id + 7) & 4095]), pd = Math.hypot(gx - ci - 0.5 - 0.22 * grain[id], gy - cj - 0.5 - 0.22 * grain[(id + 3) & 4095]) / pr;
+        const peb = grain[(id + 11) & 4095] > 0.62 + 0.3 * groove - 0.35 * b ? Math.sqrt(Math.max(0, 1 - pd * pd)) : 0;
+        if (peb > 0) scale(1 + 0.3 * grain[(id + 5) & 4095] * Math.min(1, peb * 2)); else if (g0 < -0.6) mix(dark, dark[3]);
+        if (light[3] && c > 0.2) mix(light, light[3] * (c - 0.2));
         mix(gv, groove * gv[3] * (0.75 + 0.45 * st + 0.2 * st2));
         scale(1 - 0.07 * Math.max(0, st) * (0.4 + 0.6 * groove));
         h += 0.028 * w * amp + 0.02 * peb + 0.004 * g0 + 0.012 * b - 0.03 * groove + 0.006 * st * groove;
@@ -95,7 +99,7 @@ export function makeRoadTextures(th, hard) {
       for (const m of marks) {
         let dv = v - m.v; dv -= Math.round(dv);
         const q = ((uw - m.u) / m.a) ** 2 + (dv / m.b) ** 2;
-        if (q < 6) { const k = m.k * Math.exp(-q) * (0.7 + 0.5 * st); scale(1 - k); ro += 0.1 * k; }
+        if (q < 6) { const k = m.k * (hard ? 1 : 0.6) * Math.exp(-q) * (0.7 + 0.5 * st); scale(1 - k); ro += 0.1 * k; }
       }
       // ligne axiale pointillée
       if (line) {
@@ -129,18 +133,18 @@ export function makeRoadTextures(th, hard) {
       hgt[o] = h; rough[o] = clamp(ro, 0.2, 1);
     }
   }
-  const map = dataTexture(rgb, S, true);
+  const map = dataTexture(rgb, S, H, true);
   if (!T.normalMaps) return { map };
-  const nrm = new Uint8Array(S * S * 4), orm = new Uint8Array(S * S * 4);
-  const kx = S / W_M / 2, ky = S / L_M / 2;
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const o = y * S + x, yl = ((y + S - 1) % S) * S, yh = ((y + 1) % S) * S, xl = Math.max(0, x - 1), xh = Math.min(S - 1, x + 1);
+  const nrm = new Uint8Array(S * H * 4), orm = new Uint8Array(S * H * 4);
+  const kx = S / W_M / 2, ky = H / L_M / 2;
+  for (let y = 0; y < H; y++) for (let x = 0; x < S; x++) {
+    const o = y * S + x, yl = ((y + H - 1) % H) * S, yh = ((y + 1) % H) * S, xl = Math.max(0, x - 1), xh = Math.min(S - 1, x + 1);
     const dx = (hgt[y * S + xh] - hgt[y * S + xl]) * kx, dy = (hgt[yh + x] - hgt[yl + x]) * ky, l = Math.hypot(dx, dy, 1);
     nrm[o * 4] = 127.5 - (dx / l) * 127.5; nrm[o * 4 + 1] = 127.5 - (dy / l) * 127.5; nrm[o * 4 + 2] = 127.5 + 127.5 / l; nrm[o * 4 + 3] = 255;
     const cav = hgt[y * S + xl] + hgt[y * S + xh] + hgt[yl + x] + hgt[yh + x] - 4 * hgt[o];
     orm[o * 4] = clamp(255 - Math.max(0, cav) * 2600, 90, 255); orm[o * 4 + 1] = rough[o] * 255; orm[o * 4 + 2] = 0; orm[o * 4 + 3] = 255;
   }
-  const normalMap = dataTexture(nrm, S, false), roughnessMap = dataTexture(orm, S, false);
+  const normalMap = dataTexture(nrm, S, H, false), roughnessMap = dataTexture(orm, S, H, false);
   return { map, normalMap, roughnessMap, roughness: 1 };
 }
 

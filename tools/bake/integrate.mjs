@@ -85,9 +85,9 @@ export function kernels(S) {
       const d2 = lx * lx + ly * ly + lz * lz;
       if (d2 > R * R || d2 < 1e-4) continue;
       const dist = Math.sqrt(d2), dx = lx / dist, dy = ly / dist, dz = lz / dist;
-      const cl = -(dx * lamps[q + 3] + dy * lamps[q + 4] + dz * lamps[q + 5]), cs = sh ? 1 : dx * nx + dy * ny + dz * nz;
+      const cl = lamps[q + 13] ? 0.6 : -(dx * lamps[q + 3] + dy * lamps[q + 4] + dz * lamps[q + 5]), cs = sh ? 1 : dx * nx + dy * ny + dz * nz;
       if (cl <= 0 || cs <= 0) continue;
-      const wnd = 1 - (d2 / (R * R)) ** 2, g = ((cl * lamps[q + 9]) / Math.max(d2, lamps[q + 9])) * wnd * wnd;
+      const wnd = 1 - (d2 / (R * R)) ** 2, g = ((cl * lamps[q + 9]) / (d2 + lamps[q + 9] + 1)) * wnd * wnd; // borné : la source est étendue
       const e = g * cs;
       if (e * Math.max(lamps[q + 10], lamps[q + 11], lamps[q + 12]) < 0.0015) continue;
       if (!visible(x, y, z, dx, dy, dz, dist - 0.05)) continue;

@@ -13,9 +13,10 @@ const { buildStartArea } = await import('../../js/world/startArea.js');
 const { G } = await import('../../js/gfx/shared.js');
 
 export const trackIds = () => TRACKS.map((t) => t.id);
-const EMISSION = 3;       // radiance d'une strate de `glow` 1 (lave, veines lumineuses, fenêtres)
-const LAVA = 2.6;         // radiance d'une nappe de lave (x couleur)
+const EMISSION = 6;       // radiance d'une strate de `glow` 1 (lave, veines lumineuses, fenêtres)
+const LAVA = 5;           // radiance d'une nappe de lave (x couleur)
 const MAX_ALBEDO = 0.85;  // aucune surface ne renvoie plus que la neige fraîche : garantit la convergence des rebonds
+const DESAT = 0.22;       // les couleurs des thèmes sont plus saturées que des roches réelles : après plusieurs rebonds l'écart explose
 const sab = (T, n) => new T(new SharedArrayBuffer(Math.max(8, n * T.BYTES_PER_ELEMENT)));
 const lin = (c) => new THREE.Color(c);
 
@@ -193,7 +194,7 @@ export function buildScene(id, log = () => {}) {
 
   // luminaires
   const lamps = sab(Float32Array, track.lamps.length * 14);
-  track.lamps.forEach((l, i) => lamps.set([l.x, l.y, l.z, l.nx, l.ny, l.nz, l.tx, l.tz, l.length, l.area, l.r, l.g, l.b, 0], i * 14));
+  track.lamps.forEach((l, i) => lamps.set([l.x, l.y, l.z, l.nx, l.ny, l.nz, l.tx, l.tz, l.length, l.area, l.r, l.g, l.b, l.omni ? 1 : 0], i * 14));
 
   // nappes horizontales infinies : eau, lave, nuages, sol lointain
   const th = track.theme, open = shIrradiance(light.sh, 0, 1, 0).map((e, q) => e + light.sun[q] * Math.max(0, light.sunDir.y));
@@ -246,7 +247,8 @@ export function rasterize(scene, div, withSurface) {
         if (withSurface) {
           if (col) { const c = col.array; for (let j = 0; j < 3; j++) vc[j] = u * c[ia * 3 + j] + v * c[ib * 3 + j] + z * c[ic * 3 + j]; } else vc[0] = vc[1] = vc[2] = 1;
           m.fn(R.pos[k], R.pos[k + 1], R.pos[k + 2], R.nrm[k + 1], vc, s);
-          for (let c = 0; c < 3; c++) { R.alb[k + c] = Math.min(MAX_ALBEDO, s[c]); R.emi[k + c] = s[3 + c]; }
+          const lum = 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2];
+          for (let c = 0; c < 3; c++) { R.alb[k + c] = Math.min(MAX_ALBEDO, s[c] + (lum - s[c]) * DESAT); R.emi[k + c] = s[3 + c]; }
         }
       }
     }
