@@ -150,3 +150,33 @@ renderer.initRenderTarget(this.rt);
 
 **GEO, VFX** : un matériau partagé entre plusieurs objets ou conservé entre deux circuits doit porter `userData.shared = true`.
 
+**BAKE** : la carte est lue comme demandé (`v * v * uLightMapScale`, soleil en alpha, relief modulé de 0,5 à 1,6). Les veines (6 x `glow`) et les fenêtres
+proches (6 x `glow`) suivent `EMISSION`. À cette intensité, les pièces en trompe-l'oeil sont presque blanches après tone mapping : diviser par deux des
+deux côtés (`scene.mjs`, ligne `lit`, et `FACADE_BASE`) les rendrait lisibles. Les façades lointaines sont volontairement moins lumineuses que le précalcul.
+
+## Mesures (`tools/shot.mjs`, avec PIPE, FEEL et BAKE fusionnés, sans GEO, VFX ni SKY)
+
+| Circuit, palier | Appels | Triangles | Programmes | Erreurs |
+|---|---|---|---|---|
+| Oumzara, ultra, canyon | 66 | 299 726 | 44 | 0 |
+| Orokhal, haute | 107 | 181 617 | 41 | 0 |
+| Ixmaru, haute | 195 | 282 469 | 43 | 0 |
+| Nexahl, hangar, haute | 70 | 99 808 | 40 | 0 |
+| Kaldrun, moyenne, cockpit | 157 | 167 362 | 42 | 0 |
+| Nexahl, vr | 145 | 92 997 | 25 | 0 |
+| Ixmaru, basse | 144 | 184 458 | 27 | 0 |
+
+Les matériaux n'ajoutent aucun appel ni triangle, sauf un appel pour les décalcomanies. Les programmes comptent tout le jeu.
+Textures absentes ou transcodeur introuvable : testés, la partie se charge et s'affiche avec les couleurs moyennes.
+
+## Limites connues
+
+- Rendu logiciel uniquement : ni temps GPU, ni essai sur téléphone ou casque. Les formats ASTC et ETC2 n'ont pas pu être essayés (BC7 seulement).
+- Normales en 512 à tous les paliers : en 1024, elles pesaient à elles seules 34 Mo.
+- En moyenne et en vr, pas d'anti-répétition : le motif des couches très régulières se devine au loin sur de grandes surfaces planes.
+- En basse, un seul plan de projection : étirements sur les pentes et jointure nette entre plans. L'occlusion est une constante.
+- Le choix automatique d'une couche est une estimation d'après la couleur : tout objet important doit donner `layer`.
+- Tant que PIPE n'attend pas `texturesReady()`, les textures peuvent apparaître quelques instants après le début.
+- Changer de palier recharge les couches ; les matériaux existants gardent leurs `#define` jusqu'à la reconstruction du circuit.
+- La compensation multi-diffusion du lobe direct est approchée (facteur d'énergie calculé avec l'angle de vue seulement).
+- Sheen, vernis, iridescence et anisotropie n'existent qu'en haute et ultra.
