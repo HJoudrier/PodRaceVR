@@ -119,7 +119,7 @@ export function spire(ctx) {
     return [r, v, 0.1 * v * v + 0.03 * vnoise2(v * 5 + seed, 2), 0.05 * vnoise2(v * 4, seed)];
   };
   const mk = (seed, capR) => ({
-    lods: [[17, 20], [9, 10]].map(([s, r]) => [{ geo: paintColumn(column(s, r, shape(seed, capR), [0.1, 1.0, 0]), 44), mat }]), errs: [0.004, 0.02],
+    lods: [[28, 34], [16, 19], [9, 10]].map(([s, r]) => [{ geo: paintColumn(column(s, r, shape(seed, capR), [0.1, 1.0, 0]), 44), mat }]), errs: [0, 0.006, 0.02],
   });
   return { radius: 0.5, tint: null, variants: [mk(2, 0.13), mk(9, 0.05)] };
 }
