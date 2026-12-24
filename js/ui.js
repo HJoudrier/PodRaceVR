@@ -323,6 +323,9 @@ export class Menu {
     input.value = this.s.volume;
     input.oninput = () => { this.s.volume = parseFloat(input.value); this.changed(); };
     box.appendChild(vol);
+    seg('Musique', 'musicVolume', [[0, 'Aucune'], [0.25, 'Discrète'], [0.5, 'Normale'], [1, 'Forte']]);
+    seg('Secousses', 'shake', [[null, 'Auto'], [0, 'Aucune'], [0.5, 'Légères'], [1, 'Normales']]);
+    seg('Vibrations', 'haptics', [[true, 'Oui'], [false, 'Non']]);
     group('Téléphone et tablette');
     seg('Tactile', 'touch', [['auto', 'Auto'], ['on', 'Activé'], ['off', 'Désactivé']]);
     seg('Direction', 'touchSteer', [['joystick', 'Joystick'], ['tilt', 'Inclinaison']]);

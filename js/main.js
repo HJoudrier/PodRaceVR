@@ -117,6 +117,7 @@ async function init() {
   effects = new Effects(scene);
   audio = new AudioSys();
   audio.setVolume(settings.volume);
+  audio.setMusicVolume(settings.musicVolume);
   if (!TRACKS.find((t) => t.id === settings.trackId)) settings.trackId = 'oumzara';
   await buildWorld(settings.trackId);
   input = new Input();
@@ -133,6 +134,7 @@ async function init() {
       saveSettings(s);
       if (!showroom || showroom.id !== s.podId) setShowroomPod(s.podId);
       audio.setVolume(s.volume);
+      audio.setMusicVolume(s.musicVolume);
       input.vrControl = s.vrControl;
       touch.configure({ steerMode: s.touchSteer, autoThrottle: s.autoThrottle });
       // iOS : l'accès aux capteurs d'inclinaison se demande pendant un geste (ce clic)
@@ -440,9 +442,6 @@ function beginRace() {
   race = new Race({ scene, track, env, effects, audio, raiders, hazards, settings, hud, cockpitHud });
   race.fxScale = T.particles;
   registerCasters();
-  race.haptic = (pattern) => {
-    if (touch.visible && navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) { /* refusé */ } }
-  };
   const pm = race.player.model;
   pm.root.add(dolly);
   dolly.position.copy(EYE);
@@ -574,7 +573,7 @@ function loop(time, frame) {
       listener.vel.copy(p.vel);
       renderer.getDrawingBufferSize(bufSize);
       effects.setPixelScale(bufSize.y / 2);
-      effects.update(dt, listener.pos, p.vel, Math.abs(p.speed), p.boost, p.groundY);
+      effects.update(dt * race.timeScale, listener.pos, p.vel, Math.abs(p.speed), p.boost, p.groundY);
       race.camPos = listener.pos;
       audio.covered = !!race.playerCovered;
       audio.update(dt, listener, p, race.racers.filter((r) => !r.isPlayer), mode === 'paused');

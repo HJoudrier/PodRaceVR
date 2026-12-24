@@ -130,6 +130,9 @@ export const DEFAULT_SETTINGS = {
   vrControl: 'standard',
   vrRate: 72,
   volume: 0.8,
+  musicVolume: 0.5,       // 0 = pas de musique
+  shake: null,            // secousses 0..1 ; null = selon le réglage « réduire les animations » du système
+  haptics: true,          // vibrations (téléphone, manette, manettes du casque)
   touch: 'auto',          // commandes tactiles : auto (téléphone/tablette), on, off
   touchSteer: 'joystick', // joystick | tilt (inclinaison du téléphone)
   autoThrottle: false,    // accélération automatique (le pouce droit reste libre)
