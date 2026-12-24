@@ -196,6 +196,10 @@ async function prepareGpu() {
   await progress(0.72, 'Compilation des shaders');
   pipeline.scale = 0.12; // image de rodage minuscule : seul le travail de préparation compte
   if (pipeline.active) { pipeline.ensure(); renderer.setRenderTarget(pipeline.rt); }
+  // la carte d'ombre doit exister avant la capture des sondes de réflexion, qui dessine déjà la scène
+  registerCasters();
+  dynShadows.update(renderer, camera, []);
+  if (pipeline.active) renderer.setRenderTarget(pipeline.rt);
   scene.onBeforeRender(renderer); // ciel, nuages et environnement capturés : les matériaux compilent avec leurs éclairages définitifs
   const mats = [...renderer.compile(scene, camera)];
   renderer.setRenderTarget(null);
@@ -208,8 +212,6 @@ async function prepareGpu() {
   await progress(0.92, 'Rodage');
   const culled = [];
   scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
-  registerCasters();
-  dynShadows.update(renderer, camera, []);
   if (pipeline.active) pipeline.warm(scene, camera);
   else {
     renderer.getSize(tmpSize);
@@ -355,7 +357,8 @@ function freePod(pod) {
     if (o.geometry) o.geometry.dispose();
     if (o.material && !Array.isArray(o.material) && !o.material.userData.shared) o.material.dispose();
   };
-  for (const root of [pod.root, pod.shadow]) if (root) { scene.remove(root); root.traverse(free); }
+  scene.remove(pod.root);
+  pod.root.traverse(free);
 }
 
 function setShowroomPod(id) {
@@ -366,9 +369,7 @@ function setShowroomPod(id) {
   const yaw = Math.atan2(-smp.tx, -smp.tz);
   pod.root.position.set(smp.x, smp.y + 1.8, smp.z);
   pod.root.rotation.y = yaw;
-  pod.shadow.position.set(smp.x, smp.y + 0.12, smp.z);
-  pod.shadow.rotation.y = yaw;
-  scene.add(pod.root, pod.shadow);
+  scene.add(pod.root);
   showroom = { id, pod, angle: showroom ? showroom.angle : 2.4, t: 0 };
   registerCasters();
 }

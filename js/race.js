@@ -107,7 +107,6 @@ export class Race {
       r.trackS = this.track.wrapS(s0);
       r.lapStart = 0;
       this.scene.add(r.model.root);
-      this.scene.add(r.model.shadow);
     });
     this.sorted = this.racers.slice();
     this.raiders.configure(this.raiderCfg, this.difficulty);
@@ -118,7 +117,6 @@ export class Race {
   dispose() {
     for (const r of this.racers) {
       this.scene.remove(r.model.root);
-      this.scene.remove(r.model.shadow);
       r.model.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     }
     this.racers = [];

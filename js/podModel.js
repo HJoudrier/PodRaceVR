@@ -82,12 +82,8 @@ export function buildPod(look, { player } = {}) {
   dashAnchor.rotation.x = -0.45;
   cockpit.add(dashAnchor);
 
-  // Les ombres viennent de js/gfx/shadows.js. Objet vide, sans rendu : Racer.syncModel et le hangar le positionnent encore.
-  const shadow = new THREE.Object3D();
-  shadow.material = new THREE.Material();
-
   const light = hero && T.dynLights ? dynLights.add(look.flame, 0, 16) : null;
-  const pod = { root, enginePair, engines, cockpit, pilot, hands, dashAnchor, shadow, plume, lod, bone, mat, look, player: !!player, light, state: newState(), rig: new PilotRig(bone) };
+  const pod = { root, enginePair, engines, cockpit, pilot, hands, dashAnchor, plume, lod, bone, mat, look, player: !!player, light, state: newState(), rig: new PilotRig(bone) };
   // le jeu libère les géométries du glisseur : celle des flammes est propre à chaque exemplaire et sert de signal
   plume.geometry.addEventListener('dispose', () => { skeleton.dispose(); if (light) dynLights.remove(light); debris.forget(pod); });
   return pod;
