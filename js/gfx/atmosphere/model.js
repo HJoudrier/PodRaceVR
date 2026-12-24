@@ -76,7 +76,7 @@ class Atmosphere {
     this.buildTable();
     // exposition préalable : l'œil (et l'appareil) s'adapte en grande partie à l'éclairement global de la scène
     const key = lum(this.sun) * 0.65 + lum(this.skyDown);
-    this.pre = Math.pow(3.2 / Math.max(1e-4, key), tm.adapt ?? 0.85) * 2 ** (tm.ev || 0);
+    this.pre = Math.pow(3.2 / Math.max(1e-9, key), tm.adapt ?? 0.85) * 2 ** (tm.ev || 0);
     for (let i = 0; i < this.table.length; i++) this.table[i] *= this.pre;
     this.sun = this.sun.map((v) => v * this.pre);
     this.skyDown = this.skyDown.map((v) => v * this.pre);
@@ -289,9 +289,11 @@ export function fogModel(theme) {
   const f = (theme.atmosphere && theme.atmosphere.fog) || {}, a = atmosphere(theme);
   const sl = Math.hypot(a.dir[0], a.dir[2]) || 1, sx = a.dir[0] / sl, sz = a.dir[2] / sl;
   const M = Array.from({ length: 4 }, () => new Float64Array(7)), L = [0, 0, 0];
+  let hi = 0, lo = 0;
   for (let i = 0; i < 96; i++) {
     const az = (i / 96) * 2 * PI, x = Math.sin(az), z = Math.cos(az), c = x * sx + z * sz;
-    skyRadiance(theme, [x * 0.9998, 0.02, z * 0.9998], L);
+    skyRadiance(theme, [x * 0.94, 0.34, z * 0.94], L); hi += lum(L);
+    skyRadiance(theme, [x * 0.9998, 0.02, z * 0.9998], L); lo += lum(L);
     const b = [1, c, c * c, fogHG(c)];
     for (let r = 0; r < 4; r++) { for (let k = 0; k < 4; k++) M[r][k] += b[r] * b[k]; for (let q = 0; q < 3; q++) M[r][4 + q] += b[r] * L[q]; }
   }
@@ -306,6 +308,6 @@ export function fogModel(theme) {
   const air = (f.air ?? 5) * 1e-3;                                 // monde réduit : l'air pur compte « air » fois plus
   return {
     coef: coef.map((c) => c.map((v, q) => v * tint[q])), sunH: [sx, sz],
-    betaR: a.bR.map((v) => v * air), betaM: 3.9 / vis, height: f.height || 220, near: f.near || 0,
+    betaR: a.bR.map((v) => v * air), betaM: 3.9 / vis, height: f.height || 220, near: f.near || 0, fall: Math.min(1.1, hi / lo),
   };
 }

@@ -13,7 +13,7 @@ import { mulberry32 } from './util.js';
 // lit : albédo éclairé par le soleil et le ciel ; emit : luminance propre ; blink : pulsation ; alpha : opacité au repos.
 const PRESETS = {
   snow: { n: 2200, color: 0xffffff, size: 0.075, vel: [0, -2.6, 0], wind: 6, swirl: 0.6, lit: 1, alpha: 0.95 },
-  rain: { n: 2600, color: 0xdfeaf2, size: 0.022, vel: [0, -24, 0], wind: 9, swirl: 0, lit: 0.8, alpha: 0.5 },
+  rain: { n: 2600, color: 0xdfeaf2, size: 0.028, vel: [0, -24, 0], wind: 9, swirl: 0, lit: 1.3, alpha: 0.75 },
   ash: { n: 1300, color: 0x4a403c, size: 0.1, vel: [0, -1.1, 0], wind: 3, swirl: 1.2, lit: 1, alpha: 0.85 },
   embers: { n: 420, color: 0xff5a14, size: 0.06, vel: [0, 2.6, 0], wind: 3.5, swirl: 1.6, emit: 9, blink: 0.6, alpha: 1 },
   pollen: { n: 700, color: 0xfff2c0, size: 0.045, vel: [0, 0.12, 0], wind: 1.2, swirl: 0.9, lit: 1.6, alpha: 0.7 },
@@ -35,14 +35,14 @@ const VERT = `
     vec4 mv = viewMatrix * vec4(p + cameraPosition, 1.0);
     vec3 rv = mat3(viewMatrix) * (uRel * uShutter); float rl = length(rv); rv *= min(1.0, 7.0 / max(rl, 1e-3));
     vec4 c0 = projectionMatrix * mv, c1 = projectionMatrix * (mv + vec4(rv, 0.0));
-    float d = -mv.z, size = max(uSize * (0.6 + 0.9 * aSeed.w), d * uPix * 1.3);     // jamais plus fin qu'un pixel : pas de scintillement
-    vA = smoothstep(0.7, 3.0, d) * (1.0 - smoothstep(30.0, 52.0, length(p))) * min(1.0, uSize * 1.6 / size);
+    float d = -mv.z, size = clamp(uSize * (0.6 + 0.9 * aSeed.w), d * uPix * 1.3, d * uPix * 9.0);   // ni plus fin qu'un pixel (scintillement), ni envahissant
+    vA = smoothstep(1.5, 6.0, d) * (1.0 - smoothstep(30.0, 52.0, length(p))) * min(1.0, uSize * 1.6 / size);
     vec2 dir = c1.xy / max(c1.w, 0.1) - c0.xy / max(c0.w, 0.1); dir.x *= projectionMatrix[1][1] / projectionMatrix[0][0];
     float L = length(dir); dir = L > 1e-5 ? dir / L : vec2(0.0, 1.0);
     vec2 sd = vec2(-dir.y, dir.x) * position.x * size + dir * position.y * size; vec4 e = mix(c0, c1, uv.y);
     if (d < 0.6 || c1.w < 0.2 || vA <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     e.xy += vec2(sd.x * projectionMatrix[0][0], sd.y * projectionMatrix[1][1]);
-    vA *= mix(1.0, 0.5 + 0.5 * sin(uTime * (1.5 + aSeed.w * 3.0) + aSeed.x * 60.0), uBlink) * pow(size / (size + min(rl, 7.0)), 0.45);
+    vA *= mix(1.0, 0.5 + 0.5 * sin(uTime * (1.5 + aSeed.w * 3.0) + aSeed.x * 60.0), uBlink) * pow(size / (size + min(rl, 7.0)), 0.2);
     vUv = uv * 2.0 - 1.0; vRel = p; gl_Position = e;
   }`;
 const FRAG = `

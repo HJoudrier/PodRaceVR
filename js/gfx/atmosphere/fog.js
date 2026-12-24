@@ -7,7 +7,7 @@
 // Tout tient dans un tableau de vec4 dont les éléments sont partagés par référence : three copie les uniforms de
 // ses matériaux avec slice(), qui garde les mêmes Vector4. Une écriture ici atteint donc tous les matériaux.
 //   [0] extinction Rayleigh / m (rvb), distance sans brouillard      [1] extinction Mie / m, 1 / hauteur, altitude de base, -
-//   [2..5] coefficients de l'horizon (rvb) ; [2].w, [3].w = direction horizontale du soleil (x, z)
+//   [2..5] coefficients de l'horizon (rvb) ; [2].w, [3].w = direction horizontale du soleil (x, z) ; [4].w = luminance du ciel à 20 degrés / horizon
 import * as THREE from 'three';
 import { T } from '../tier.js';
 import { fogModel, FOG_G } from './model.js';
@@ -20,7 +20,8 @@ export const fogGLSL = `
   vec3 atmHorizon(vec3 v) {
     float c = dot(v.xz, vec2(uAtm[2].w, uAtm[3].w)) / max(1e-3, length(v.xz));
     float g = 0.12 / pow(${(1 + FOG_G * FOG_G).toFixed(4)} - ${(2 * FOG_G).toFixed(4)} * c, 1.5);
-    return max(vec3(0.0), uAtm[2].rgb + c * (uAtm[3].rgb + c * uAtm[4].rgb) + g * uAtm[5].rgb);
+    // au-dessus de l'horizon (tours, sommets) la couche traversée s'assombrit comme le ciel
+    return mix(1.0, uAtm[4].w, smoothstep(0.02, 0.4, v.y)) * max(vec3(0.0), uAtm[2].rgb + c * (uAtm[3].rgb + c * uAtm[4].rgb) + g * uAtm[5].rgb);
   }
   // rel = position monde relative à la caméra ; renvoie la transmittance et la lumière diffusée.
   void atmFog(vec3 rel, float camY, out vec3 trans, out vec3 scat) {
@@ -70,14 +71,14 @@ export function setFogTheme(theme, baseY, underwater) {
   open[0].set(m.betaR[0], m.betaR[1], m.betaR[2], m.near);
   open[1].set(m.betaM, 1 / m.height, baseY, 0);
   m.coef.forEach((c, i) => open[2 + i].set(c[0], c[1], c[2], 0));
-  open[2].w = m.sunH[0]; open[3].w = m.sunH[1];
+  open[2].w = m.sunH[0]; open[3].w = m.sunH[1]; open[4].w = m.fall;
   closed.forEach((v, i) => v.copy(open[i]));
   if (underwater) {
     // eau : absorption forte du rouge, diffusion bleu-vert homogène
     const c = new THREE.Color(underwater), k = Math.max(c.r, c.g, c.b);
     closed[0].set(0.011, 0.0042, 0.0034, 6); closed[1].set(0.0016, 1e-5, 0, 0);
     closed[2].set(c.r / k * 0.1, c.g / k * 0.3, c.b / k * 0.34, open[2].w);
-    for (const i of [3, 4, 5]) closed[i].set(0, 0, 0, closed[i].w);
+    for (const i of [3, 4, 5]) closed[i].set(0, 0, 0, i === 4 ? 1 : closed[i].w);
   } else closed[0].w = 260;  // dans un tunnel, l'air proche est limpide : seul l'extérieur vu par la sortie garde sa brume
   setFogMedium(0);
 }

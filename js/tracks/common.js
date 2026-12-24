@@ -213,7 +213,8 @@ const TIME_VARIANTS = {
   aube: { label: 'Aube', el: 5, ev: -0.4 },
   jour: { label: 'Plein jour', el: 50, ev: 0 },
   soir: { label: 'Soir', el: 2.5, ev: -0.7 },
-  nuit: { label: 'Clair de lune', el: 36, kelvin: 4100, lux: 0.3, ev: -2.1, lunar: true },
+  // clair de lune : 0,3 lux ; bleuté à l'image (effet Purkinje) alors que sa température réelle est d'environ 4100 K
+  nuit: { label: 'Clair de lune', el: 36, kelvin: 8000, lux: 0.3, ev: -1, lunar: true },
 };
 function timeVariant() {
   const q = typeof location === 'undefined' ? '' : location.search;

@@ -195,7 +195,7 @@ export class Dome {
       if (v.y < 0.02 || hide.some(([d, c]) => v.dot(d) > c)) continue;
       const band = Math.exp(-(v.dot(mn) ** 2) * 18);
       if (rnd() > 0.35 + 0.65 * band) continue;                      // concentration vers la voie lactée
-      const mag = Math.pow(rnd(), 7), c = kelvinToRGB(3200 + 12000 * rnd() * rnd());
+      const mag = Math.pow(rnd(), 11), c = kelvinToRGB(3200 + 12000 * rnd() * rnd());
       const k = (0.16 + 2.6 * mag) * this.stars;
       pos.push(v.x * 100, v.y * 100, v.z * 100); col.push(c[0] * k, c[1] * k, c[2] * k);
     }
@@ -213,7 +213,7 @@ export class Dome {
           float tw = 1.0 + 0.35 * (1.0 - d.y) * sin(uTime * (3.0 + fract(position.x * 7.1) * 5.0) + position.z * 9.0);   // scintillation, forte près de l'horizon
           float m = max(color.r, max(color.g, color.b));
           vC = color * tw * smoothstep(0.02, 0.32, d.y) * (1.0 - cloudAt(d).a);
-          gl_PointSize = uPx * (1.0 + min(1.6, m));
+          gl_PointSize = uPx * (0.9 + min(1.1, m * 0.55));
         }`,
       fragmentShader: `varying vec3 vC; void main() { vec2 q = gl_PointCoord - 0.5; gl_FragColor = vec4(vC * max(0.0, 1.0 - dot(q, q) * 4.0), 1.0);
         #include <tonemapping_fragment>

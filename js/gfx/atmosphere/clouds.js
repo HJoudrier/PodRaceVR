@@ -27,8 +27,9 @@ const FRAG = `
   }
   float dens(vec3 p, float h, bool fine) {
     float c = cover(p.xz);
-    if (c < 0.02) return 0.0;
-    float prof = smoothstep(0.0, 0.12, h) * smoothstep(1.0, mix(0.55, 0.25, c), h);   // base plate, sommet bourgeonnant
+    if (c < 0.1) return 0.0;                                                          // pas de flocons isolés
+    c = (c - 0.1) * 1.111;
+    float top = 0.22 + 0.78 * c, prof = smoothstep(0.0, 0.1, h) * smoothstep(top, top * 0.45, h);   // base plate, sommet d'autant plus haut que l'amas est large
     float n = texture(tVol, vec3(p.x, p.y * 1.15, p.z) * 0.16 + vec3(0.0, uMove.w, 0.0)).r;
     float d = clamp((n - (1.0 - c * prof)) / max(0.08, c * prof), 0.0, 1.0) * step(0.001, prof);
     if (d <= 0.0) return 0.0;
@@ -67,10 +68,9 @@ const FRAG = `
     // voile de cirrus au-dessus : filaments étirés par le vent d'altitude
     float tc = hit(8.0, d);
     vec2 q = (d.xz * tc + uMove.xy * 1.6);
-    q += (texture2D(tNoise, q * 0.0031).rg - 0.5) * 9.0;
-    float ci = texture2D(tNoise, vec2(q.x * 0.0049 + q.y * 0.0021, q.y * 0.017 - q.x * 0.0073)).r * 0.68 + texture2D(tNoise, vec2(q.x * 0.011 + q.y * 0.004, q.y * 0.039 - q.x * 0.016)).r * 0.32;
-    ci *= smoothstep(0.34, 0.7, texture2D(tNoise, q * 0.0037 + 0.21).r);
-    ci = smoothstep(0.12, 0.6, ci) * uMove.z * 0.6;
+    q += (texture2D(tNoise, q * 0.0027).rg - 0.5) * 11.0;
+    float fil = texture2D(tNoise, vec2(q.x * 0.0031 + q.y * 0.0012, q.y * 0.021 - q.x * 0.0081)).r * 0.6 + texture2D(tNoise, vec2(q.x * 0.006 + q.y * 0.002, q.y * 0.06 - q.x * 0.023)).r * 0.4;
+    float ci = smoothstep(0.36, 0.72, fil) * smoothstep(0.44, 0.7, texture2D(tNoise, q * 0.0029 + 0.21).r + uMove.z * 0.1) * min(1.0, uMove.z * 1.1) * 0.75;
     float csun = 0.5 + 0.32 * hg(cs, 0.72), cw = ci * tr;
     sun += cw * csun; amb += cw * 0.85; dist += cw * tc * 0.55; wd += cw;
     al = 1.0 - tr * (1.0 - ci);
@@ -108,6 +108,7 @@ export class Clouds {
     this.shape = new THREE.Vector4(cover, c.density ?? 1, c.alt ?? 1.4, c.thick ?? 1.5);
     this.cirrus = c.cirrus ?? 0;
     this.sun = new THREE.Vector3(...theme.sunDir);
+    this.seed = [this.sun.x * 173, this.sun.z * 211];    // un ciel différent par planète
     this.time = 0; this.band = 0; this.mix = 0; this.ready = false; this.live = T.volumetricClouds;
     fillShadow(cover);
     // un ciel couvert n'a pas d'ombres de nuages distinctes : le soleil direct est déjà atténué
@@ -135,7 +136,7 @@ export class Clouds {
   draw(renderer, target, y0, y1) {
     const u = pass.uniforms, rt = targets[target], t = this.bakeAt || 0;
     u.uSun.value.copy(this.sun); u.uShape.value.copy(this.shape);
-    u.uMove.value.set(t * this.speed * G.uWind.value.x, t * this.speed * G.uWind.value.y, this.cirrus, t * 0.0011);
+    u.uMove.value.set(this.seed[0] + t * this.speed * G.uWind.value.x, this.seed[1] + t * this.speed * G.uWind.value.y, this.cirrus, t * 0.0011);
     rt.scissor.set(0, Math.floor(y0 * rt.height), rt.width, Math.ceil((y1 - y0) * rt.height)); rt.scissorTest = true;
     pass.render(renderer, rt);
   }
