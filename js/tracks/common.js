@@ -3,26 +3,37 @@ import { mulberry32, lerp, smoothstep } from '../util.js';
 
 // Thème par défaut (désert de Oumzara). Chaque circuit ne redéfinit que ce qui change.
 export const DEFAULT_THEME = {
-  // ciel et lumière
-  skyTop: 0x3f86d8,
+  // Ciel et lumière : description physique, convertie par js/gfx/atmosphere/model.js.
+  // time : heure du jour. az = azimut du soleil par rapport au cap du départ (degrés, positif à droite), el = hauteur (degrés),
+  //   kelvin et lux au sommet de l'atmosphère, ev = correction d'exposition préalable, label = nom affiché.
+  time: { label: 'Matin brûlant', az: -58, el: 27, kelvin: 5700, lux: 130000, ev: 0 },
+  // atmosphere : rayleigh = diffusion RVB (1e-3 / km, Terre = 5,8 / 13,5 / 33,1), mie = charge en aérosols (1 = air pur), mieColor = leur teinte,
+  //   fog = { visibility (m), height (m), air (exagération de l'air pur), tint }, clouds = { cover, cirrus, density, alt, thick (km), tint, sunThrough, speed },
+  //   mist = nappes de brume, shafts = rayons entre les arbres, heat = ondulation thermique, wet / snow / dust = état des surfaces, wind, storm (0..1).
+  atmosphere: {
+    rayleigh: [6.5, 14.5, 33], mie: 1.9, mieColor: [1, 0.88, 0.7], mieG: 0.78, absorb: [0.65, 1.88, 0.085],
+    fog: { visibility: 9500, height: 190, air: 5, tint: [1, 1, 1] },
+    clouds: { cover: 0.2, cirrus: 0.55, density: 1, alt: 1.8, thick: 1.4, tint: [1, 1, 1], speed: 1 },
+    mist: 0, shafts: 0, heat: 0.7, wet: 0, snow: 0, dust: 0.4, wind: 0.5, storm: 0,
+  },
+  // Étalonnage lu par le post-traitement : ev (diaphragmes), temp (balance des blancs, -1 froid .. 1 chaud), tint (-1 vert .. 1 magenta),
+  // contrast, saturation, teintes des ombres et des hautes lumières (sRVB, neutre = gris).
+  grade: { ev: -0.1, temp: 0.05, tint: 0, contrast: 1.08, saturation: 1.02, shadows: 0x8f9cc8, highlights: 0xffeccc },
+  // Couches de textures PBR par surface (noms : CONTRAT.md, « Matériaux »).
+  layers: { ground: 'sandRipple', groundAlt: 'sand', road: 'sand', wall: 'rockStrata', plateau: 'sand', arch: 'rockStrata', tunnel: 'rock', rock: 'rock' },
+  skyTop: 0x3f86d8,     // aplats de la vignette du menu (le rendu 3D ne les utilise pas)
   skyHorizon: 0xf6dcae,
-  fog: 0xeccb98,
-  fogNear: 260,
-  fogFar: 3100,
-  suns: [{ dir: [0.45, 0.62, -0.42], color: 0xfffaea, glow: 0xffcc8c, size: 1.15 }],
-  sunDir: [0.45, 0.62, -0.42], // direction de la lumière principale
-  sunColor: 0xfff1d8,
-  sunIntensity: 2.3,
-  hemiSky: 0xbfd6ff,
-  hemiGround: 0xd29a5c,
-  hemiIntensity: 1.25,
+  suns: [{ color: 0xfffaea, size: 1.15 }], // disque solaire visible : size = diamètre apparent (1 = 1 degré)
   stars: 0,
-  planet: null, // { dir, size, color, color2, bands, ring }
+  planet: null, // astre principal { az, el, size (rayon, radians), color, color2, bands, ring, kind: 'gas' | 'rock' }
+  moons: [],    // astres secondaires, mêmes champs
   // sol
   ground: { base: 0xe2b877, dark: 0xc7945a, light: 0xf0d29b },
   dunes: { amp: 1, freq: 1 },
   shoulder: 0xd6a668,
-  water: null,      // { offset (sous le point le plus bas de la piste), color, lava }
+  // eau : { offset (sous le point le plus bas de la piste) ou level, color (eau peu profonde), deep, absorb (par mètre, RVB), waves (hauteur de
+  // houle, m), chop (force des vaguelettes), foam (écume de crête), algae (plaques de marais) } ; lave : { lava: true, color, glow }
+  water: null,
   clouds: null,     // { y, color, color2 } mer de nuages
   elevated: null,   // { floorY, pylons, pylonColor, deckColor } piste suspendue
   // piste
@@ -46,7 +57,9 @@ export const DEFAULT_THEME = {
   archStone: null,   // { strata, top, bandH, glow } (par défaut : strates inversées)
   archClay: { strata: [0xb5583a, 0xa34a30, 0xc56a45, 0x9c432b, 0xbb5f3e, 0xa85236, 0xc77250], top: 0xd08a5a, bandH: 2.2, smooth: false },
   // décor lointain
-  mountains: { color: 0xc49a76, style: 'peaks', height: 1 },
+  // style 'peaks' | 'city' | 'none' ; shape 'alpine' | 'hills' | 'mesa' | 'volcano' | 'karst' | 'islands' ;
+  // snow = altitude relative des neiges (1 = aucune), strata = couches horizontales, glow = lave ou fenêtres
+  mountains: { color: 0xc08a5c, color2: 0x8c5a3a, style: 'peaks', shape: 'mesa', strata: true, height: 0.9 },
   props: [
     { type: 'rock', count: 700 },
     { type: 'mesa', count: 34, place: 'far' },
@@ -194,6 +207,36 @@ export function generateFeatures(L, pts, sections = []) {
   return { arches, boulders };
 }
 
+// Variante d'heure du jour demandée par l'adresse : ?heure=aube | jour | soir | nuit (sinon l'heure propre à la planète).
+// L'éclairage précalculé n'est valable que pour l'heure propre : theme.time.variant est alors non nul.
+const TIME_VARIANTS = {
+  aube: { label: 'Aube', el: 5, ev: -0.4 },
+  jour: { label: 'Plein jour', el: 50, ev: 0 },
+  soir: { label: 'Soir', el: 2.5, ev: -0.7 },
+  // clair de lune : 0,3 lux ; bleuté à l'image (effet Purkinje) alors que sa température réelle est d'environ 4100 K
+  nuit: { label: 'Clair de lune', el: 36, kelvin: 8000, lux: 0.3, ev: -1, lunar: true },
+};
+function timeVariant() {
+  const q = typeof location === 'undefined' ? '' : location.search;
+  const v = new URLSearchParams(q).get('heure');
+  return TIME_VARIANTS[v] ? { ...TIME_VARIANTS[v], variant: v } : null;
+}
+
+// Convertit azimuts et hauteurs en directions monde : theme.sunDir (vers le soleil) et dir des astres.
+function resolveLight(theme, pts, variant) {
+  const a = pts[pts.length - 1], b = pts[1], cap = Math.atan2(b[0] - a[0], b[2] - a[2]), rad = Math.PI / 180;
+  const dir = (az, el) => {
+    const h = cap - az * rad, c = Math.cos(el * rad);
+    return [Math.sin(h) * c, Math.sin(el * rad), Math.cos(h) * c];
+  };
+  theme.time = { ...theme.time, ...variant };
+  if (theme.time.lunar) { theme.stars = 1; theme.suns = [{ color: 0xe8eef8, size: 1.1 }]; }
+  theme.sunDir = dir(theme.time.az, theme.time.el);
+  if (theme.planet) theme.planet = { ...theme.planet, dir: dir(theme.planet.az, theme.planet.el) };
+  theme.moons = theme.moons.map((m) => ({ ...m, dir: dir(m.az, m.el) }));
+  return theme;
+}
+
 // Construit la définition complète d'un circuit (points + arches + thème fusionné).
 export function resolveTrack(def) {
   if (def._resolved) return def._resolved;
@@ -207,7 +250,7 @@ export function resolveTrack(def) {
   out.sections = def.sections || [];
   out.arches = out.arches || [];
   out.boulders = out.boulders || [];
-  out.theme = mergeTheme(def.theme);
+  out.theme = resolveLight(mergeTheme(def.theme), out.points, timeVariant());
   def._resolved = out;
   return out;
 }

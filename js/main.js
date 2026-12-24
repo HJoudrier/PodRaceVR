@@ -182,8 +182,6 @@ async function buildWorld(id) {
   scene.add(track.build());
   await progress(0.4, 'Relief et décor');
   env = new Environment(scene, track, { density: T.density }).build();
-  // le ciel est dessiné après les objets opaques : ses pixels cachés ne coûtent plus rien
-  if (env.sky && env.sky.isMesh) env.sky.renderOrder = 1;
   await progress(0.65, 'Pièges et pillards');
   raiders = new Raiders(scene, track, effects, audio).build();
   hazards = new Hazards(scene, track, effects, audio).build();
@@ -197,6 +195,7 @@ async function prepareGpu() {
   await progress(0.72, 'Compilation des shaders');
   pipeline.scale = 0.12; // image de rodage minuscule : seul le travail de préparation compte
   if (pipeline.active) { pipeline.ensure(); renderer.setRenderTarget(pipeline.rt); }
+  scene.onBeforeRender(renderer); // ciel, nuages et environnement capturés : les matériaux compilent avec leurs éclairages définitifs
   const mats = [...renderer.compile(scene, camera)];
   renderer.setRenderTarget(null);
   const total = mats.length || 1;
