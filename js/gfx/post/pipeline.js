@@ -10,7 +10,6 @@ import { Taa, Adaptation } from './temporal.js';
 import { Upscaler } from './upscale.js';
 import { Dof } from './dof.js';
 import { FinalPass } from './final.js';
-import { toneMap } from './tonemap.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 

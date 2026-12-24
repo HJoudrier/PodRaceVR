@@ -176,6 +176,7 @@ async function buildWorld(id) {
   dynShadows.clear();
   chooseTier();
   builtTier = T.name;
+  if (!pipeline.active) pipeline.dispose(); // palier sans post-traitement : les cibles HDR du palier précédent sont rendues
   toneMap.setGrade(def.theme.grade);
   track = new Track(def);
   scene.add(track.build());
@@ -331,6 +332,7 @@ function enterVR() {
   // requestSession doit être appelé directement dans le geste utilisateur (clic)
   return navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }).then(async (session) => {
     await renderer.xr.setSession(session);
+    pipeline.dispose(); // aucune passe plein écran en VR : la mémoire des cibles va au casque
     governor.reset(await tuneSession(renderer, session, settings.vrRate));
   });
 }
