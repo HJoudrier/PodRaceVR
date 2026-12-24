@@ -97,7 +97,7 @@ let camMode = settings.camera;
 const dolly = new THREE.Group();
 let showroom = null;
 const cam = { yaw: 0, fov: 72, y: 0 };
-const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpV3 = new THREE.Vector3();
+const tmpV = new THREE.Vector3(), tmpV3 = new THREE.Vector3();
 const listener = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(), vel: new THREE.Vector3() };
 const bufSize = new THREE.Vector2(), tmpSize = new THREE.Vector2();
 

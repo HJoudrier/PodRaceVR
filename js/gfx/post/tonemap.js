@@ -14,13 +14,15 @@ import * as THREE from 'three';
 
 export const DEFAULT_GRADE = {
   exposure: 1,        // multiplicateur linéaire (1 = neutre)
-  ev100: null,        // autre écriture de l'exposition : EV100 de la caméra (15 = plein soleil = 1)
+  ev: 0,              // correction en diaphragmes, cumulée avec exposure (+1 = deux fois plus clair)
   temp: 0,            // -1 (froid) .. 1 (chaud), ou température apparente de l'image en kelvins si > 100 (6500 = neutre)
   tint: 0,            // -1 (vert) .. 1 (magenta)
   contrast: 1,        // autour du gris moyen
   saturation: 1,
   lift: [0, 0, 0],    // teinte ajoutée aux ombres
   gain: [1, 1, 1],    // teinte multipliée sur les hautes lumières
+  shadows: null,      // autre écriture du lift : couleur sRVB (0xrrggbb) vers laquelle virent les ombres, gris = neutre
+  highlights: null,   // autre écriture du gain : couleur sRVB vers laquelle virent les hautes lumières
 };
 
 // ------------------------------------------------------------------ matrices 3x3 (tableaux par lignes)
@@ -71,11 +73,15 @@ function whiteBalance(temp, tint) {
 }
 
 // ------------------------------------------------------------------ caméra physique
-// EV100 d'une caméra (ouverture f/N, temps de pose en secondes, sensibilité ISO)
-export const cameraEV100 = (N, t, iso) => Math.log2(((N * N) / t) * (100 / iso));
 // Référence du jeu : EV100 = 15 (règle du « f/16 au soleil ») correspond à une exposition de 1.
-export const evToExposure = (ev) => 2 ** (15 - ev);
 export const exposureToEV = (e) => 15 - Math.log2(Math.max(1e-6, e));
+
+// Teinte d'une couleur sRVB à luminance constante : 1 partout pour un gris
+const hueOf = (hex) => {
+  const c = [hex >> 16 & 255, hex >> 8 & 255, hex & 255], y = c[0] * LUMA[0] + c[1] * LUMA[1] + c[2] * LUMA[2];
+  return c.map((v) => v / Math.max(1, y));
+};
+const SPLIT_LIFT = 0.03, SPLIT_GAIN = 0.2; // force du virage des ombres et des hautes lumières
 
 // ------------------------------------------------------------------ GLSL
 export const toneChunk = /* glsl */`
@@ -110,7 +116,7 @@ vec3 ACESFilmicToneMapping( vec3 color ) {
 }
 `;
 
-export const OPERATORS = { agx: THREE.AgXToneMapping, aces: THREE.ACESFilmicToneMapping };
+const OPERATORS = { agx: THREE.AgXToneMapping, aces: THREE.ACESFilmicToneMapping };
 
 class ToneMap {
   constructor() { this.data = new Float32Array(32); this.grade = DEFAULT_GRADE; this.op = 'agx'; }
@@ -139,8 +145,9 @@ class ToneMap {
   setGrade(grade) {
     const g = { ...DEFAULT_GRADE, ...(grade || {}) };
     this.grade = g;
-    const exposure = g.ev100 !== null ? evToExposure(g.ev100) : g.exposure;
-    const wb = scale(whiteBalance(g.temp, g.tint), exposure);
+    const wb = scale(whiteBalance(g.temp, g.tint), g.exposure * 2 ** g.ev);
+    const lift = g.shadows === null ? g.lift : hueOf(g.shadows).map((v, k) => g.lift[k] + (v - 1) * SPLIT_LIFT);
+    const gain = g.highlights === null ? g.gain : hueOf(g.highlights).map((v, k) => g.gain[k] * (1 + (v - 1) * SPLIT_GAIN));
     const d = this.data;
     const put = (at, m) => { for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) d[at + c * 4 + r] = m[r * 3 + c]; };
     if (this.op === 'agx') {
@@ -151,13 +158,13 @@ class ToneMap {
       d[3] = range * contrast;
       d[7] = -AGX_MIN * range * contrast + pivot * (1 - contrast);
       put(12, mul(AGX_OUT, satMatrix(1.18 * g.saturation)));
-      for (let k = 0; k < 3; k++) { d[24 + k] = g.gain[k] - g.lift[k]; d[28 + k] = g.lift[k]; }
+      for (let k = 0; k < 3; k++) { d[24 + k] = gain[k] - lift[k]; d[28 + k] = lift[k]; }
     } else {
       put(0, mul(ACES_IN, scale(wb, 1 / 0.6)));
       d[11] = g.contrast;
       put(12, mul(satMatrix(g.saturation), ACES_OUT));
       // ici la teinte s'applique en linéaire : les ombres demandées en valeur perçue sont linéarisées
-      for (let k = 0; k < 3; k++) { const l = Math.sign(g.lift[k]) * Math.abs(g.lift[k]) ** 2.2; d[24 + k] = g.gain[k] ** 2.2 - l; d[28 + k] = l; }
+      for (let k = 0; k < 3; k++) { const l = Math.sign(lift[k]) * Math.abs(lift[k]) ** 2.2; d[24 + k] = gain[k] ** 2.2 - l; d[28 + k] = l; }
     }
     const gl = this.renderer.getContext();
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.buffer);
