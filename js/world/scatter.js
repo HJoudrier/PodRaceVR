@@ -182,7 +182,9 @@ function addPlaced(env, ctx, field, S, count) {
   }
 }
 
-export function* buildProps(env) {
+// Construction d'un bloc (tools/bake) ou étape par étape (Environment.steps).
+export function buildProps(env) { const it = propsSteps(env); while (!it.next().done); }
+export function* propsSteps(env) {
   const ctx = makeContext(env);
   env.props = new InstanceField(env.group, env.theme.fogFar);
   // les entrées d'un même type partagent modèles, listes d'instances et lignes d'imposteur

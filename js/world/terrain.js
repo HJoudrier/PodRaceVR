@@ -191,7 +191,9 @@ function tessellate(env, relief) {
   return { P, idx };
 }
 
-export function* buildTerrain(env) {
+// Construction d'un bloc (tools/bake) ou étape par étape (Environment.steps).
+export function buildTerrain(env) { const it = terrainSteps(env); while (!it.next().done); }
+export function* terrainSteps(env) {
   const th = env.theme, B = env.biome;
   env.terrainTiles = [];
   const mat = geoMat({ vertexColors: true, layer: B.layers[0], layer2: B.layers[1], blend: 'attribute', mapping: 'world', roughness: 0.96, emissiveK: 0.35, lightmap: !!bake.terrainUV });

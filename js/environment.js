@@ -1,9 +1,9 @@
 // Chef d'orchestre du décor d'un circuit : relief, requêtes de hauteur, et appel des modules js/world/*.
 import * as THREE from 'three';
 import { buildSky, updateSky } from './world/sky.js';
-import { Relief, buildTerrain } from './world/terrain.js';
+import { Relief, terrainSteps } from './world/terrain.js';
 import { buildWater, updateWater } from './world/water.js';
-import { buildProps, updateProps } from './world/scatter.js';
+import { propsSteps, updateProps } from './world/scatter.js';
 import { buildStartArea, updateStartArea } from './world/startArea.js';
 import { Weather, Traffic } from './weather.js';
 import { biomeOf } from './gfx/geo/biomes.js';
@@ -115,9 +115,9 @@ export class Environment {
   * steps() {
     const th = this.theme;
     buildSky(this); yield;
-    yield* buildTerrain(this); yield;
+    yield* terrainSteps(this); yield;
     if (th.water) buildWater(this);
-    yield* buildProps(this);
+    yield* propsSteps(this);
     buildStartArea(this); yield;
     this.weather = new Weather(this.group, th.weather);
     this.traffic = th.traffic ? new Traffic(this.group, this.track, th.traffic) : null;
