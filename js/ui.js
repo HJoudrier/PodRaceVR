@@ -5,6 +5,9 @@ const $ = (id) => document.getElementById(id);
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 const css = (c) => (typeof c === 'number' ? hex(c) : c);
 
+// État choisi, visible et annoncé par les lecteurs d'écran
+const mark = (el, on) => { el.classList.toggle('sel', on); el.setAttribute('aria-pressed', on); };
+
 const WEATHER_LABELS = {
   snow: 'Neige', rain: 'Pluie', ash: 'Cendres', embers: 'Braises', pollen: 'Pollen', fireflies: 'Lucioles',
   dust: 'Poussière', saltdust: 'Poudre de sel', spores: 'Spores',
@@ -42,7 +45,7 @@ export function drawTrackPreview(canvas, pv) {
     ctx.closePath();
   };
   ctx.lineJoin = 'round';
-  path(); ctx.strokeStyle = 'rgba(30,15,5,0.9)'; ctx.lineWidth = Math.max(4, W / 30); ctx.stroke();
+  path(); ctx.strokeStyle = 'rgba(8,10,14,0.9)'; ctx.lineWidth = Math.max(4, W / 30); ctx.stroke();
   path(); ctx.strokeStyle = css(th.road.base); ctx.lineWidth = Math.max(2, W / 60); ctx.stroke();
   ctx.strokeStyle = css(th.strata[1]);
   ctx.lineWidth = Math.max(2, W / 60);
@@ -137,7 +140,8 @@ export class Menu {
     this.trackCards = [];
     for (const t of this.h.tracks) {
       const pv = this.h.preview(t.id);
-      const card = document.createElement('div');
+      const card = document.createElement('button');
+      card.type = 'button';
       card.className = 'track-card';
       card.dataset.id = t.id;
       const cv = document.createElement('canvas');
@@ -168,7 +172,7 @@ export class Menu {
     $('track-name').textContent = t.name;
     $('track-meta').textContent = trackTags(pv).join(' · ');
     $('menu-sub').textContent = `${t.planet} — ${t.name}`;
-    if (this.trackCards) this.trackCards.forEach((c) => c.classList.toggle('sel', c.dataset.id === t.id));
+    if (this.trackCards) this.trackCards.forEach((c) => mark(c, c.dataset.id === t.id));
   }
 
   show(v) { $('menu').classList.toggle('hidden', !v); }
@@ -182,7 +186,8 @@ export class Menu {
     const list = $('pod-list');
     list.innerHTML = '';
     for (const p of PODS) {
-      const card = document.createElement('div');
+      const card = document.createElement('button');
+      card.type = 'button';
       card.className = 'pod-card';
       card.dataset.id = p.id;
       card.innerHTML = `<span class="pod-swatch" style="background:linear-gradient(135deg, ${hex(p.look.c1)} 55%, ${hex(p.look.c2)} 55%)"></span><span>${p.name}</span>`;
@@ -206,7 +211,7 @@ export class Menu {
       const row = document.createElement('div');
       row.className = 'tune-row';
       row.innerHTML = `<span class="tune-label">${STAT_LABELS[k]}</span><span class="tune-bar">${'<span class="tune-seg"></span>'.repeat(10)}</span>
-        <span class="tune-btns"><button data-d="-1" aria-label="moins">−</button><button data-d="1" aria-label="plus">+</button></span>`;
+        <span class="tune-btns"><button type="button" data-d="-1" aria-label="${STAT_LABELS[k]} : moins">−</button><button type="button" data-d="1" aria-label="${STAT_LABELS[k]} : plus">+</button></span>`;
       row.querySelectorAll('button').forEach((b) => {
         b.onclick = () => this.tune(k, parseInt(b.dataset.d, 10));
       });
@@ -250,12 +255,13 @@ export class Menu {
   }
 
   buildOptions() {
-    const box = $('race-opts');
-    box.innerHTML = '';
+    const root = $('race-opts');
+    root.innerHTML = '';
+    let box = root;
     const stepper = (label, key, min, max) => {
       const row = document.createElement('div');
       row.className = 'opt-row';
-      row.innerHTML = `<span>${label}</span><span class="stepper"><button data-d="-1">−</button><span></span><button data-d="1">+</button></span>`;
+      row.innerHTML = `<span>${label}</span><span class="stepper"><button type="button" data-d="-1" aria-label="${label} : moins">−</button><span></span><button type="button" data-d="1" aria-label="${label} : plus">+</button></span>`;
       const val = row.querySelector('.stepper span');
       const upd = () => (val.textContent = this.s[key]);
       row.querySelectorAll('button').forEach((b) => {
@@ -279,48 +285,59 @@ export class Menu {
         b.textContent = text;
         b.onclick = () => {
           this.s[key] = val;
-          btns.forEach((x) => x.classList.toggle('sel', x === b));
+          btns.forEach((x) => mark(x, x === b));
           this.changed();
         };
-        b.classList.toggle('sel', this.s[key] === val);
+        b.type = 'button';
+        mark(b, this.s[key] === val);
         btns.push(b);
         segEl.appendChild(b);
       }
       box.appendChild(row);
     };
-    const sep = (label) => {
-      const d = document.createElement('div');
-      d.className = 'opt-sep';
-      d.textContent = label;
-      box.appendChild(d);
+    // Groupe repliable : l'essentiel de la course reste visible, les réglages techniques sont rangés
+    const group = (label, open = false) => {
+      box = document.createElement('details');
+      box.className = 'opt-group';
+      box.open = open;
+      const head = document.createElement('summary');
+      head.textContent = label;
+      box.appendChild(head);
+      root.appendChild(box);
     };
     stepper('Tours', 'laps', 1, 10);
     stepper('Adversaires', 'opponents', 1, 7);
     seg('Difficulté', 'difficulty', Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label]));
     seg('Avaries', 'breakdowns', Object.entries(BREAKDOWNS).map(([k, v]) => [k, v.label]));
     seg('Pillards', 'raiders', Object.entries(RAIDERS).map(([k, v]) => [k, v.label]));
+    group('Image et son');
     seg('Caméra', 'camera', [['chase', 'Poursuite'], ['cockpit', 'Cockpit']]);
-    seg('Qualité', 'quality', [['auto', 'Auto'], ['basse', 'Basse'], ['moyenne', 'Moyenne'], ['haute', 'Haute']]);
+    seg('Qualité', 'quality', [['auto', 'Auto'], ['basse', 'Basse'], ['moyenne', 'Moyenne'], ['haute', 'Haute'], ['ultra', 'Ultra']]);
+    seg('Résolution', 'dynRes', [[true, 'Adaptative'], [false, 'Fixe']]);
+    seg('Objectif', 'lensFx', [[true, 'Cinéma'], [false, 'Neutre']]);
     seg('Flou de vitesse', 'motionBlur', [['off', 'Aucun'], ['leger', 'Léger'], ['normal', 'Normal'], ['fort', 'Fort']]);
     const vol = document.createElement('div');
     vol.className = 'opt-row';
-    vol.innerHTML = `<span>Volume</span><input type="range" min="0" max="1" step="0.05">`;
+    vol.innerHTML = `<span>Volume</span><input type="range" aria-label="Volume" min="0" max="1" step="0.05">`;
     const input = vol.querySelector('input');
     input.value = this.s.volume;
     input.oninput = () => { this.s.volume = parseFloat(input.value); this.changed(); };
     box.appendChild(vol);
-    sep('Téléphone / tablette');
+    seg('Musique', 'musicVolume', [[0, 'Aucune'], [0.25, 'Discrète'], [0.5, 'Normale'], [1, 'Forte']]);
+    seg('Secousses', 'shake', [[null, 'Auto'], [0, 'Aucune'], [0.5, 'Légères'], [1, 'Normales']]);
+    seg('Vibrations', 'haptics', [[true, 'Oui'], [false, 'Non']]);
+    group('Téléphone et tablette');
     seg('Tactile', 'touch', [['auto', 'Auto'], ['on', 'Activé'], ['off', 'Désactivé']]);
     seg('Direction', 'touchSteer', [['joystick', 'Joystick'], ['tilt', 'Inclinaison']]);
     seg('Accélérateur', 'autoThrottle', [[false, 'Bouton GAZ'], [true, 'Automatique']]);
-    sep('Réalité virtuelle');
+    group('Réalité virtuelle');
     seg('Contrôle VR', 'vrControl', [['standard', 'Standard'], ['leviers', 'Leviers']]);
     seg('Confort VR', 'vignette', [[true, 'Vignette'], [false, 'Aucun']]);
     seg('Fréquence VR', 'vrRate', [[72, '72 Hz'], [90, '90 Hz'], [120, '120 Hz']]);
   }
 
   refreshAll() {
-    document.querySelectorAll('.pod-card').forEach((c) => c.classList.toggle('sel', c.dataset.id === this.s.podId));
+    document.querySelectorAll('.pod-card').forEach((c) => mark(c, c.dataset.id === this.s.podId));
     const pod = PODS.find((p) => p.id === this.s.podId);
     $('pod-desc').textContent = pod.desc;
     this.refreshTuning();
