@@ -300,18 +300,22 @@ def moss():
 
 
 def mud():
-    f1, w = _fissures(171, 7, 0.10)
-    b = spectral(172, 2.8, 1, 30)
-    f = spectral(173, 2.0, 4, 300)
-    bord = np.exp(-w.bord * 5)
-    r = np.random.default_rng(174)
-    h = norm01(0.55 + (w.id - 0.5) * 0.18 + bord * 0.14 - f1 * 0.62 + b * 0.04 + f * 0.014, 0.02, 99.98)
-    humide = norm01(spectral(175, 2.6, 1, 8) - h * 1.5)
-    alb = rampe(np.clip(0.55 + (w.id - 0.5) * 0.4 + b * 0.06 + f * 0.05 - f1 * 0.5, 0, 1), (0, 0x3d2c1e), (0.5, 0x6f5640), (1, 0x95795b))
+    """Terre battue humide : mottes, cailloux enfoncés, creux lissés par l'eau, quelques craquelures sur les parties sèches."""
+    f1, w = _fissures(171, 5, 0.05)
+    b = spectral(172, 2.3, 3, 18)
+    mottes = spectral(173, 2.1, 6, 120)
+    f = spectral(177, 1.8, 20, 420)
+    w2 = Worley(46, 178)
+    cail = np.clip(1 - (w2.f1 / (0.08 + 0.3 * w2.id2 ** 2) + 0.18 * mottes) ** 2, 0, 1) ** 0.5 * (w2.id > 0.86)
+    sec = lisse(0.5, 1.4, b + mottes * 0.25)
+    creux = lisse(0.2, -1.2, b + mottes * 0.3)
+    h = norm01(b * 0.10 + mottes * 0.055 * (1 - 0.8 * creux) + f * 0.016 * (1 - 0.7 * creux) + cail * 0.12 - f1 * 0.16 * sec, 0.02, 99.98)
+    alb = rampe(np.clip(0.42 + b * 0.10 + mottes * 0.07 + f * 0.05, 0, 1), (0, 0x3f2f20), (0.5, 0x6b533c), (1, 0x947a5c))
+    alb = melange(alb, rampe(w2.id2, (0, 0x5d564c), (1, 0x9a9080)), cail * 0.45)
     alb = _teinte(alb, _grain(176), 0.035)
     alb = _teinte(alb, courbure(h, 4), 0.1)
-    alb = alb * (1 - 0.28 * lisse(0.55, 0.9, humide))[..., None]
-    return dict(alb=alb, h=h, amp=0.05, taille=2.2, rug=np.clip(0.82 - 0.5 * lisse(0.55, 0.95, humide), 0.15, 1))
+    alb = alb * (1 - 0.20 * creux - 0.35 * f1 * sec)[..., None]
+    return dict(alb=np.clip(alb, 0, 1), h=h, amp=0.05, taille=3.0, rug=np.clip(0.88 - 0.42 * creux, 0.15, 1))
 
 
 def bark():

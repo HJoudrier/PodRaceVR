@@ -162,7 +162,7 @@ float hrHash( vec2 p ) { vec3 q = fract( p.xyx * 0.1031 ); q += dot( q, q.yzx + 
   #endif
   uniform vec4 uId0; uniform vec4 uMoy0; uniform vec4 uPhys0;
   #ifdef HR_LAYER2
-    uniform vec4 uId1; uniform vec4 uMoy1;
+    uniform vec4 uId1; uniform vec4 uMoy1; uniform vec4 uPhys1;
   #endif
   uniform vec4 uMap;                     // répétitions par mètre (0 : celles de la couche), force des normales, teinte normalisée 0/1, biais du dessus
   #if HR_MAP >= 3
@@ -241,14 +241,14 @@ float hrHash( vec2 p ) { vec3 q = fract( p.xyx * 0.1031 ); q += dot( q, q.yzx + 
       vec3 ma = w3.x >= w3.y && w3.x >= w3.z ? vec3( 1, 0, 0 ) : w3.y >= w3.z ? vec3( 0, 1, 0 ) : vec3( 0, 0, 1 );
       vec4 id = uId0, moy = uMoy0; float hm = uPhys0.w, ta = 0.0;
       #ifdef HR_LAYER2
-        ta = ma.y * step( 0.0, nO.y ); id = mix( uId0, uId1, ta ); moy = mix( uMoy0, uMoy1, ta ); hm = mix( hm, 0.5, ta );
+        ta = ma.y * step( 0.0, nO.y ); id = mix( uId0, uId1, ta ); moy = mix( uMoy0, uMoy1, ta ); hm = mix( hm, uPhys1.w, ta );
       #endif
       vec2 uv = ma.x * p.zy + ma.y * p.xz + ma.z * p.xy, ux = ma.x * dx.zy + ma.y * dx.xz + ma.z * dx.xy, uy = ma.x * dy.zy + ma.y * dy.xz + ma.z * dy.xy;
       vec3 tu = vec3( ma.y + ma.z, 0.0, ma.x ), tv = vec3( 0.0, ma.x + ma.z, ma.y );
       lock.y = ma.y;                     // sur les parois, on ne décale qu'à l'horizontale : les strates restent continues
       #ifdef HR_MACRO
-        vec4 mt = textureGrad( tLayA, vec3( uv * 0.043, id.x ), ux * 0.043, uy * 0.043 );
-        S.mac = mix( 0.5, mt.a, id.y ); S.mac2 = mix( 1.0, dot( mt.rgb, vec3( 1.0 ) ) / dot( moy.rgb, vec3( 1.0 ) ), id.y );
+        vec4 mt = textureGrad( tLayA, vec3( uv * 0.043, id.x ), ux * 0.043 + vec2( 0.025, 0.0 ), uy * 0.043 + vec2( 0.0, 0.025 ) );  // floutée : pas de grain agrandi
+        S.mac = clamp( 0.5 + ( mt.a - hm ) * 1.8 * id.y, 0.0, 1.0 ); S.mac2 = 1.0 + 1.4 * ( dot( mt.rgb, vec3( 1.0 ) ) / dot( moy.rgb, vec3( 1.0 ) ) - 1.0 ) * id.y;
       #endif
       vec2 w = clamp( ( vec2( dot( w3, ma ), 0.0 ) - 0.5773 ) / 0.4227, 0.0, 1.0 );
       #ifdef HR_POM
@@ -274,7 +274,7 @@ float hrHash( vec2 p ) { vec3 q = fract( p.xyx * 0.1031 ); q += dot( q, q.yzx + 
         vec4 a2, n2; float tb = 0.0;
         id = uId0; moy = uMoy0; hm = uPhys0.w;
         #ifdef HR_LAYER2
-          tb = mb.y * step( 0.0, nO.y ); id = mix( uId0, uId1, tb ); moy = mix( uMoy0, uMoy1, tb ); hm = mix( hm, 0.5, tb );
+          tb = mb.y * step( 0.0, nO.y ); id = mix( uId0, uId1, tb ); moy = mix( uMoy0, uMoy1, tb ); hm = mix( hm, uPhys1.w, tb );
         #endif
         tu = vec3( mb.y + mb.z, 0.0, mb.x ); tv = vec3( 0.0, mb.x + mb.z, mb.y );
         hrPlane( mb.x * p.zy + mb.y * p.xz + mb.z * p.xy, mb.x * dx.zy + mb.y * dx.xz + mb.z * dx.xy, mb.x * dy.zy + mb.y * dy.xz + mb.z * dy.xy,
@@ -300,8 +300,8 @@ float hrHash( vec2 p ) { vec3 q = fract( p.xyx * 0.1031 ); q += dot( q, q.yzx + 
       R = mat3( 1.0 );
       vec2 ux = dFdx( uv ), uy = dFdy( uv );
       #ifdef HR_MACRO
-        vec4 mt = textureGrad( tLayA, vec3( uv * 0.043, uId0.x ), ux * 0.043, uy * 0.043 );
-        S.mac = mix( 0.5, mt.a, uId0.y ); S.mac2 = mix( 1.0, dot( mt.rgb, vec3( 1.0 ) ) / dot( uMoy0.rgb, vec3( 1.0 ) ), uId0.y );
+        vec4 mt = textureGrad( tLayA, vec3( uv * 0.043, uId0.x ), ux * 0.043 + vec2( 0.025, 0.0 ), uy * 0.043 + vec2( 0.0, 0.025 ) );  // floutée : pas de grain agrandi
+        S.mac = clamp( 0.5 + ( mt.a - uPhys0.w ) * 1.8 * uId0.y, 0.0, 1.0 ); S.mac2 = 1.0 + 1.4 * ( dot( mt.rgb, vec3( 1.0 ) ) / dot( uMoy0.rgb, vec3( 1.0 ) ) - 1.0 ) * uId0.y;
       #endif
       #ifdef HR_POM
         float pk = ( 1.0 - smoothstep( 14.0, 45.0, dist ) ) * uId0.y;
@@ -313,7 +313,7 @@ float hrHash( vec2 p ) { vec3 q = fract( p.xyx * 0.1031 ); q += dot( q, q.yzx + 
       #ifdef HR_LAYER2
         // seconde couche : masque par sommet (aBlend) ou par la pente, bord découpé par la hauteur
         vec4 a2, n2;
-        hrPlane( uv, ux, uy, uId1, uMoy1, 0.5, lock, S.mac, a2, n2 );
+        hrPlane( uv, ux, uy, uId1, uMoy1, uPhys1.w, lock, S.mac, a2, n2 );
         #ifdef HR_BLEND
           float mk = vHrBlend;
         #else
@@ -385,7 +385,7 @@ vec3 hrBase = diffuseColor.rgb;
   // teinte donnée par l'appelant : la texture module surtout la valeur, peu la couleur
   vec3 hrTex = mix( S.a, vec3( dot( S.a, vec3( 0.3333 ) ) ), 0.55 * uMap.z );
   #ifdef HR_MACRO
-    hrTex *= ( 0.82 + 0.36 * S.mac ) * mix( 1.0, S.mac2, 0.45 );  // variation à grande échelle
+    hrTex *= ( 0.82 + 0.36 * S.mac ) * mix( 1.0, S.mac2, 0.6 );  // variation à grande échelle
   #endif
   // métal mis à nu : couleur propre du métal, pas celle de la peinture
   diffuseColor.rgb = mix( hrBase * hrTex, vec3( 0.56, 0.55, 0.54 ), S.m * ( 1.0 - uPhys0.x ) );
@@ -431,9 +431,12 @@ vec3 hrBase = diffuseColor.rgb;
 {
   // sol mouillé : l'eau assombrit les matériaux poreux et lisse la surface ; frange humide au bord de l'eau
   float up = clamp( hrN.y, 0.0, 1.0 );
-  float wet = max( uWet * ( 0.6 + 0.4 * up ), 0.85 * ( 1.0 - smoothstep( 0.15, 1.8, vHrW.y - uWaterLevel ) ) );
+  float wet = max( uWet * ( 0.6 + 0.4 * up ), 0.75 * ( 1.0 - smoothstep( 0.05, 0.8, vHrW.y - uWaterLevel ) ) );
   float por = ( 1.0 - metalnessFactor ) * smoothstep( 0.25, 0.7, roughnessFactor );
   diffuseColor.rgb *= mix( 1.0, 0.48, wet * por );
+  #ifdef HR_CHEAP
+    wet *= 0.4;                          // sans normal map, une surface lissée ferait un miroir uniforme
+  #endif
   roughnessFactor = mix( roughnessFactor, roughnessFactor * 0.42 + 0.02, wet );
   #if HR_WEATHER == 2
     // flaques : dans les creux de la texture et du terrain, seulement sur le plat

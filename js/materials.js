@@ -7,7 +7,7 @@ import { groundLayer, wallLayer } from './gfx/materials/classify.js';
 
 const _h = { h: 0, s: 0, l: 0 };
 // Couleur de thème -> albédo plausible : bornée, un peu moins saturée, contraste réduit autour de la moyenne.
-function albedo(c, mean = null, contrast = 1, sat = 0.86) {
+function albedo(c, mean = null, contrast = 1, sat = 0.76) {
   const o = new THREE.Color(c);
   if (mean) o.lerp(mean, 1 - contrast);
   o.getHSL(_h);
@@ -45,7 +45,7 @@ const ROCK_BASE = /* glsl */`
 const ROCK_POST = /* glsl */`
 {
   float e = smoothstep( 0.62, 0.25, S.h );
-  totalEmissiveRadiance += hrGlowC * hrGlow * ( 0.35 + 3.2 * e * e );
+  totalEmissiveRadiance += hrGlowC * hrGlow * ( 0.6 + 5.4 * e * e );
 }`;
 
 export function rockMaterial(strata, top, bandH = 7, extra = {}, glow = null) {
@@ -55,7 +55,7 @@ export function rockMaterial(strata, top, bandH = 7, extra = {}, glow = null) {
   if (glow) glow.forEach((v, i) => { if (i < 8) g[i] = v; });
   return pbr({
     color: 0xffffff,
-    layer: wallLayer(mean, glow), layer2: groundLayer(top), mapping: 'triplanar', uvScale: 9, topBias: 0.8, normalK: 1.15,
+    layer: wallLayer(mean, glow), layer2: groundLayer(top), mapping: 'triplanar', uvScale: 9, topBias: 0.8, normalK: 0.95,
     ...extra,
     hooks: {
       key: glow ? 'rock-glow' : 'rock',
@@ -102,7 +102,7 @@ const FACADE_BASE = /* glsl */`
     float shade = side * deco * ( 0.35 + 0.65 * smoothstep( -1.2, 1.1, hit.y ) ) * ( 0.75 + 0.25 * hit.z );
     shade = mix( shade, 0.34, far );
     vec3 tone = mix( vec3( 1.0, 0.86, 0.68 ), vec3( 0.82, 0.92, 1.0 ), h2 );     // ampoules chaudes ou froides
-    hrRoomE = uLit * tone * lit * uWinGlow * shade * 1.6 * ( 0.45 + 0.75 * h2 );
+    hrRoomE = uLit * tone * lit * uWinGlow * shade * 2.6 * ( 0.45 + 0.75 * h2 );
     hrRoom = mix( uWin * 0.35, vec3( 0.10 ), 0.3 ) * shade;
   #endif
   hrWin = win; hrPane = pane; hrTilt = ( vec2( h, h2 ) - 0.5 ) * 0.022 * ( 1.0 - far );

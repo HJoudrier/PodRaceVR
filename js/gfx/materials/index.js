@@ -47,7 +47,8 @@ export function pbr(params = {}) {
 
   // --- options -> #define
   const d = mat.defines;
-  let map = has ? MAPPING[o.mapping] || 3 : 0;
+  // sol déjà peint (map + carte d'éclairage) : une seule projection horizontale suffit au détail
+  let map = has ? MAPPING[o.mapping] || (std.map && o.lightmap ? 2 : 3) : 0;
   if (map === 3 && !T.triplanar) map = 4; // plan dominant seulement : une lecture
   d.HR_MAP = map;
   d.HR_DYN = T.dynLights;
@@ -86,7 +87,7 @@ export function pbr(params = {}) {
   const tint = o.tint ?? (std.color !== undefined || std.vertexColors || std.map || o.auto ? 1 : 0);
   const u = {
     uId0: { value: L0.id }, uMoy0: { value: L0.moy }, uPhys0: { value: L0.phys },
-    uId1: { value: (L1 || DEFAULT_LAYER2).id }, uMoy1: { value: (L1 || DEFAULT_LAYER2).moy },
+    uId1: { value: (L1 || DEFAULT_LAYER2).id }, uMoy1: { value: (L1 || DEFAULT_LAYER2).moy }, uPhys1: { value: (L1 || DEFAULT_LAYER2).phys },
     uMap: { value: new THREE.Vector4(o.uvScale ? 1 / o.uvScale : 0, o.normalK ?? 1, tint, o.topBias ?? 0.85) },
     uAge: { value: new THREE.Vector4(o.wear || 0, o.dirt || 0, o.moss || 0, o.emissiveK ?? 1) },
     uFol: { value: new THREE.Vector4(fc.r, fc.g, fc.b, o.translucency ?? 0.8) },
