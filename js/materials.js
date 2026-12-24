@@ -76,7 +76,7 @@ const FACADE_BASE = /* glsl */`
   vec2 fp = xf ? vHrW.zy : vHrW.xy;
   hrFt = xf ? vec3( 0.0, 0.0, 1.0 ) : vec3( 1.0, 0.0, 0.0 );
   vec2 c = fp / uWinSize, id = floor( c ), q = c - id, aa = min( fwidth( c ), vec2( 0.5 ) );
-  float far = smoothstep( 0.3, 0.7, max( aa.x, aa.y ) );        // cellule plus petite que le pixel : valeur moyenne
+  float far = smoothstep( 0.2, 0.45, max( aa.x, aa.y ) );        // cellule plus petite que le pixel : valeur moyenne
   float h = hrHash( id + ( xf ? 17.0 : 0.0 ) ), h2 = hrHash( id * 1.7 + 5.3 );
   float win = mix( hrBox( q, vec2( 0.16, 0.24 ), vec2( 0.84, 0.82 ), aa ), 0.39, far ) * ( 1.0 - roof );
   float pane = win * mix( hrBox( q, vec2( 0.185, 0.265 ), vec2( 0.815, 0.795 ), aa ) * smoothstep( 0.008, 0.008 + aa.x, abs( q.x - 0.5 ) - 0.006 ), 0.92, far );
