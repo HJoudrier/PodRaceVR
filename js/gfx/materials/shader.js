@@ -34,12 +34,7 @@ varying vec3 vHrW;
   attribute vec3 aWind; uniform float uTime; uniform vec4 uWind;
 #endif
 #ifdef HR_CLOUD
-  uniform vec4 uCloudShadow; varying mediump float vHrCloud;
-  float hrHashV( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
-  float hrNoiseV( vec2 p ) {
-    vec2 i = floor( p ), f = p - i; f = f * f * ( 3.0 - 2.0 * f );
-    return mix( mix( hrHashV( i ), hrHashV( i + vec2( 1, 0 ) ), f.x ), mix( hrHashV( i + vec2( 0, 1 ) ), hrHashV( i + 1.0 ), f.x ), f.y );
-  }
+  uniform sampler2D tCloudShadow; uniform vec4 uCloudShadow; varying mediump float vHrCloud;
 #endif
 `;
 
@@ -106,9 +101,8 @@ export const VERT_MAIN = /* glsl */`
     vHrBlend = aBlend;
   #endif
   #ifdef HR_CLOUD
-    vec2 hrC = vHrW.xz * uCloudShadow.z + uCloudShadow.xy;
-    float hrCn = hrNoiseV( hrC ) * 0.55 + hrNoiseV( hrC * 2.3 + 7.1 ) * 0.3 + hrNoiseV( hrC * 5.1 + 3.7 ) * 0.15;
-    vHrCloud = 1.0 - uCloudShadow.w * smoothstep( 0.42, 0.62, hrCn );
+    // lue au sommet : l'ombre d'un nuage varie sur des centaines de mètres, inutile de payer une lecture par pixel
+    vHrCloud = mix( 1.0, textureLod( tCloudShadow, vHrW.xz * uCloudShadow.z + uCloudShadow.xy, 1.0 ).r, uCloudShadow.w );
   #endif
 }
 `;
@@ -123,7 +117,7 @@ uniform float uWet; uniform float uSnow; uniform float uDust; uniform float uWat
 #endif
 #ifdef HR_LM
   uniform sampler2D uLightMap; uniform float uLightMapScale; varying vec2 vHrLm;
-  vec3 hrLightmap( vec4 t ) { return t.rgb * uLightMapScale; }
+  vec3 hrLightmap( vec4 t ) { return t.rgb * t.rgb * uLightMapScale; }  // codage de js/gfx/bake.js : racine carrée
 #endif
 #ifdef HR_AGI
   varying mediump vec4 vHrGI;
@@ -148,7 +142,7 @@ uniform float uWet; uniform float uSnow; uniform float uDust; uniform float uWat
 #endif
 uniform vec4 uAge;                       // usure, crasse, mousse, émission des creux (lave)
 
-struct HrSurf { vec3 a; float h; float r; float o; float m; float top; vec3 g; float mac; };
+struct HrSurf { vec3 a; float h; float r; float o; float m; float top; vec3 g; float mac; float mac2; };
 
 vec3 hrSky( vec3 n ) {                   // éclairement du ciel (SH d'ordre 2)
   vec3 e = uSkySH[ 0 ] * 0.886227 + 1.023328 * ( uSkySH[ 1 ] * n.y + uSkySH[ 2 ] * n.z + uSkySH[ 3 ] * n.x );
@@ -228,7 +222,7 @@ float hrHash( vec2 p ) { vec3 q = fract( p.xyx * 0.1031 ); q += dot( q, q.yzx + 
 
   // Rassemble les textures. N = normale géométrique monde, V = vers l'oeil (monde), dist = distance.
   HrSurf hrSurface( vec3 N, vec3 V, float dist, out mat3 R ) {
-    HrSurf S; S.g = vec3( 0.0 ); S.top = 0.0; S.mac = 0.5;
+    HrSurf S; S.g = vec3( 0.0 ); S.top = 0.0; S.mac = 0.5; S.mac2 = 1.0;
     vec4 a, n; vec2 lock = vec2( 1.0 );
     float rep = uMap.x > 0.0 ? uMap.x : uId0.z;
     #if HR_MAP >= 3
@@ -253,7 +247,8 @@ float hrHash( vec2 p ) { vec3 q = fract( p.xyx * 0.1031 ); q += dot( q, q.yzx + 
       vec3 tu = vec3( ma.y + ma.z, 0.0, ma.x ), tv = vec3( 0.0, ma.x + ma.z, ma.y );
       lock.y = ma.y;                     // sur les parois, on ne décale qu'à l'horizontale : les strates restent continues
       #ifdef HR_MACRO
-        S.mac = mix( 0.5, textureGrad( tLayA, vec3( uv * 0.043, id.x ), ux * 0.043, uy * 0.043 ).a, id.y );
+        vec4 mt = textureGrad( tLayA, vec3( uv * 0.043, id.x ), ux * 0.043, uy * 0.043 );
+        S.mac = mix( 0.5, mt.a, id.y ); S.mac2 = mix( 1.0, dot( mt.rgb, vec3( 1.0 ) ) / dot( moy.rgb, vec3( 1.0 ) ), id.y );
       #endif
       vec2 w = clamp( ( vec2( dot( w3, ma ), 0.0 ) - 0.5773 ) / 0.4227, 0.0, 1.0 );
       #ifdef HR_POM
@@ -305,7 +300,8 @@ float hrHash( vec2 p ) { vec3 q = fract( p.xyx * 0.1031 ); q += dot( q, q.yzx + 
       R = mat3( 1.0 );
       vec2 ux = dFdx( uv ), uy = dFdy( uv );
       #ifdef HR_MACRO
-        S.mac = mix( 0.5, textureGrad( tLayA, vec3( uv * 0.043, uId0.x ), ux * 0.043, uy * 0.043 ).a, uId0.y );
+        vec4 mt = textureGrad( tLayA, vec3( uv * 0.043, uId0.x ), ux * 0.043, uy * 0.043 );
+        S.mac = mix( 0.5, mt.a, uId0.y ); S.mac2 = mix( 1.0, dot( mt.rgb, vec3( 1.0 ) ) / dot( uMoy0.rgb, vec3( 1.0 ) ), uId0.y );
       #endif
       #ifdef HR_POM
         float pk = ( 1.0 - smoothstep( 14.0, 45.0, dist ) ) * uId0.y;
@@ -375,14 +371,21 @@ HrSurf S;
   mat3 hrR;
   S = hrSurface( hrN, hrV, hrDist, hrR );
 #else
-  S.a = vec3( 1.0 ); S.h = 0.5; S.r = 1.0; S.o = 1.0; S.m = 0.0; S.top = 0.0; S.g = vec3( 0.0 ); S.mac = 0.5;
+  S.a = vec3( 1.0 ); S.h = 0.5; S.r = 1.0; S.o = 1.0; S.m = 0.0; S.top = 0.0; S.g = vec3( 0.0 ); S.mac = 0.5; S.mac2 = 1.0;
 #endif
 vec3 hrBase = diffuseColor.rgb;
+#ifdef HR_THEME
+  // couleurs de thème ramenées vers des matières réelles : moins saturées, et des verts de chlorophylle (plus jaunes, plus clairs)
+  hrBase = mix( vec3( hrLum( hrBase ) ), hrBase, 0.86 );
+  float hrGr = saturate( ( hrBase.g - max( hrBase.r, hrBase.b ) ) * 3.0 / max( hrBase.g, 1e-3 ) );
+  hrBase = mix( hrBase, hrBase.g * vec3( 0.66, 1.0, 0.24 ) * 1.25 + vec3( 0.020, 0.026, 0.006 ), hrGr * 0.75 );
+#endif
 //HOOK_BASE
 #if HR_MAP > 0
-  vec3 hrTex = S.a;
+  // teinte donnée par l'appelant : la texture module surtout la valeur, peu la couleur
+  vec3 hrTex = mix( S.a, vec3( dot( S.a, vec3( 0.3333 ) ) ), 0.55 * uMap.z );
   #ifdef HR_MACRO
-    hrTex *= 0.80 + 0.40 * S.mac;        // variation à grande échelle
+    hrTex *= ( 0.82 + 0.36 * S.mac ) * mix( 1.0, S.mac2, 0.45 );  // variation à grande échelle
   #endif
   // métal mis à nu : couleur propre du métal, pas celle de la peinture
   diffuseColor.rgb = mix( hrBase * hrTex, vec3( 0.56, 0.55, 0.54 ), S.m * ( 1.0 - uPhys0.x ) );
@@ -448,7 +451,9 @@ vec3 hrBase = diffuseColor.rgb;
 }
 #endif
 //HOOK_POST
-diffuseColor.rgb = clamp( diffuseColor.rgb, vec3( 0.02 ), vec3( 0.85 ) );  // albédos physiquement plausibles
+// albédos physiquement plausibles : on borne sans changer la teinte
+diffuseColor.rgb *= min( 1.0, 0.82 / max( max( diffuseColor.r, diffuseColor.g ), max( diffuseColor.b, 1e-3 ) ) );
+diffuseColor.rgb = max( diffuseColor.rgb, vec3( 0.02 ) );
 normal = normalize( ( viewMatrix * vec4( hrNw, 0.0 ) ).xyz );
 #ifndef HR_CHEAP
 {
@@ -479,6 +484,7 @@ vec3 geometryViewDir = ( isOrthographic ) ? vec3( 0, 0, 1 ) : normalize( vViewPo
 #endif
 IncidentLight directLight;
 directLight.visible = true;
+hrNw = inverseTransformDirection( normal, viewMatrix );         // un autre module a pu modifier `normal` entre-temps
 float hrNV = saturate( dot( hrNw, hrV ) );
 
 // --- éclairement indirect et visibilité du soleil : carte, instance, sonde ou ciel nu

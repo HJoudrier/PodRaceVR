@@ -55,7 +55,7 @@ export function rockMaterial(strata, top, bandH = 7, extra = {}, glow = null) {
   if (glow) glow.forEach((v, i) => { if (i < 8) g[i] = v; });
   return pbr({
     color: 0xffffff,
-    layer: wallLayer(mean, glow), layer2: groundLayer(top), mapping: 'triplanar', topBias: 0.8, normalK: 1.15,
+    layer: wallLayer(mean, glow), layer2: groundLayer(top), mapping: 'triplanar', uvScale: 9, topBias: 0.8, normalK: 1.15,
     ...extra,
     hooks: {
       key: glow ? 'rock-glow' : 'rock',
@@ -76,7 +76,7 @@ const FACADE_BASE = /* glsl */`
   vec2 fp = xf ? vHrW.zy : vHrW.xy;
   hrFt = xf ? vec3( 0.0, 0.0, 1.0 ) : vec3( 1.0, 0.0, 0.0 );
   vec2 c = fp / uWinSize, id = floor( c ), q = c - id, aa = min( fwidth( c ), vec2( 0.5 ) );
-  float far = smoothstep( 0.30, 0.85, max( aa.x, aa.y ) );        // cellule plus petite que le pixel : valeur moyenne
+  float far = smoothstep( 0.22, 0.5, max( aa.x, aa.y ) );        // cellule plus petite que le pixel : valeur moyenne
   float h = hrHash( id + ( xf ? 17.0 : 0.0 ) ), h2 = hrHash( id * 1.7 + 5.3 );
   float win = mix( hrBox( q, vec2( 0.16, 0.24 ), vec2( 0.84, 0.82 ), aa ), 0.39, far ) * ( 1.0 - roof );
   float pane = win * mix( hrBox( q, vec2( 0.185, 0.265 ), vec2( 0.815, 0.795 ), aa ) * smoothstep( 0.008, 0.008 + aa.x, abs( q.x - 0.5 ) - 0.006 ), 0.92, far );
@@ -84,9 +84,9 @@ const FACADE_BASE = /* glsl */`
   vec2 jd = min( q, 1.0 - q ) * uWinSize;
   float joint = ( 1.0 - smoothstep( 0.02, 0.05 + max( aa.x * uWinSize.x, aa.y * uWinSize.y ), min( jd.x, jd.y ) ) ) * ( 1.0 - far ) * ( 1.0 - roof );
   float drip = smoothstep( 0.24, 0.02, q.y ) * smoothstep( 0.08, 0.22, q.x ) * smoothstep( 0.92, 0.78, q.x ) * ( 0.4 + 0.6 * h2 ) * ( 1.0 - far ) * ( 1.0 - roof );
-  vec3 wall = uWall * ( 0.90 + 0.20 * hrHash( floor( c * vec2( 0.5, 0.25 ) ) ) ) * ( 1.0 - 0.55 * joint ) * ( 1.0 - 0.28 * drip );
+  vec3 wall = uWall * ( 0.90 + 0.20 * mix( hrHash( floor( c * vec2( 0.5, 0.25 ) ) ), 0.5, far ) ) * ( 1.0 - 0.55 * joint ) * ( 1.0 - 0.28 * drip );
   hrBase *= mix( wall, uRoof, roof );
-  float lit = step( 0.58, h );
+  float lit = mix( step( 0.58, h ), 0.42, far ); h2 = mix( h2, 0.5, far );
   #ifdef HR_CHEAP
     hrRoom = mix( uWin * 0.5, uLit * 0.55, lit ); hrRoomE = uLit * lit * uWinGlow * ( 0.55 + 0.6 * h2 );
   #else
@@ -100,7 +100,7 @@ const FACADE_BASE = /* glsl */`
     // mobilier et cloisons sommaires sur le mur du fond et les côtés
     float deco = 0.72 + 0.28 * step( 0.35, hrHash( floor( vec2( ( tm == tt.x ? hit.z : hit.x ) * 3.0, hit.y * 2.0 + h2 * 9.0 ) ) + id ) );
     float shade = side * deco * ( 0.35 + 0.65 * smoothstep( -1.2, 1.1, hit.y ) ) * ( 0.75 + 0.25 * hit.z );
-    shade = mix( shade, 0.6, far );
+    shade = mix( shade, 0.34, far );
     vec3 tone = mix( vec3( 1.0, 0.86, 0.68 ), vec3( 0.82, 0.92, 1.0 ), h2 );     // ampoules chaudes ou froides
     hrRoomE = uLit * tone * lit * uWinGlow * shade * 1.6 * ( 0.45 + 0.75 * h2 );
     hrRoom = mix( uWin * 0.35, vec3( 0.10 ), 0.3 ) * shade;

@@ -20,6 +20,9 @@ const WIND = { grass: 1, leaf: 2, tree: 3, cloth: 4 };
 const METALLIC = new Set(['metal', 'metalPainted', 'metalRusty']);
 const DEFAULT_LAYER2 = LAYER.sand;
 
+// Tuile périodique (R = soleil transmis) lue avec G.uCloudShadow.
+export function setCloudShadow(texture) { texUniforms.tCloudShadow.value = texture; }
+
 // Ciel et soleil par défaut tant que SKY n'a rien écrit : ciel bleu pâle, sol clair (éclairement moyen ~1).
 export function ensureSky() {
   const sh = G.uSkySH.value;
@@ -60,6 +63,7 @@ export function pbr(params = {}) {
     if (o.blend === 'attribute') d.HR_BLEND = '';
     if (o.layer === 'lava' && o.emissiveK !== 0) d.HR_HOTCRACK = '';
   }
+  if (o.auto) d.HR_THEME = '';
   if (o.lightmap) d.HR_LM = '';
   if (o.instanceGI) d.HR_AGI = '';
   if (o.probe) d.HR_PROBE = '';

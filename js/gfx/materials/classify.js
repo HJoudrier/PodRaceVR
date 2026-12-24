@@ -12,7 +12,7 @@ export function groundLayer(color) {
   if (h > 0.17 && h < 0.45 && s > 0.14) return l < 0.3 ? 'moss' : 'grass';
   if (h > 0.48 && h < 0.75 && s > 0.2 && l > 0.5) return 'ice';
   if (s < 0.14) return l < 0.3 ? 'gravel' : 'concrete';
-  if (l < 0.22) return 'lava';
+  if (l < 0.22) return h > 0.5 && h < 0.8 ? 'asphalt' : 'lava';
   if (h < 0.17 && l > 0.5) return 'sand';
   return l < 0.4 ? 'mud' : 'gravel';
 }
@@ -61,7 +61,13 @@ export function classify(mat, geometry, object) {
     if (s < 0.2) return { layer: 'rock' };
     return { layer: l > 0.45 ? 'rock' : 'clay' };
   }
-  if (big) return { layer: mat.map && l < 0.35 && s < 0.2 ? 'asphalt' : groundLayer(hex) };
+  if (object.name === 'road') {
+    // piste roulée : relief discret, motif large
+    if (l < 0.22 || (l < 0.4 && (s < 0.2 || (h > 0.55 && h < 0.95)))) return { layer: 'asphalt', uvScale: 9, normalK: 0.5 };
+    const g = groundLayer(hex);
+    return g === 'mud' || g === 'gravel' || g === 'grass' || g === 'moss' ? { layer: 'clay', uvScale: 8 } : { layer: g };
+  }
+  if (big) return { layer: groundLayer(hex) };
   if (s < 0.2) return { layer: 'concrete' };
   return { layer: h < 0.13 && l < 0.45 ? 'wood' : 'clay' };
 }

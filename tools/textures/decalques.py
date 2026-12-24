@@ -92,7 +92,7 @@ def _peinture(m, seed, coul):
 def fleche():
     u, v = C.grille()
     x, y = np.abs(u * 2 - 1), v * 2 - 1
-    b = y + x * 0.9  # chevrons, pointe vers v croissant
+    b = y * 1.15 + x * 0.6  # chevrons, pointe vers v croissant
     m = lisse(0.0, 0.02, 0.62 - b) * lisse(0.0, 0.02, b - 0.10) * lisse(0, 0.02, 0.78 - x)
     m2 = lisse(0.0, 0.02, 0.0 - b) * lisse(0.0, 0.02, b + 0.52) * lisse(0, 0.02, 0.78 - x)
     return _peinture(np.maximum(m, m2), 451, (0.93, 0.92, 0.88))

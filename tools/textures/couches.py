@@ -413,9 +413,7 @@ def asphalt():
     b = spectral(223, 2.6, 1, 16)
     use = norm01(spectral(224, 2.4, 1, 12))
     fi, _ = _fissures(225, 3, 0.03)
-    fi2, _ = _fissures(228, 8, 0.03)
-    masque = lisse(0.2, 1.2, spectral(231, 2.4, 1, 5))
-    fi = np.maximum(fi * lisse(-0.4, 0.6, spectral(232, 2.4, 1, 5)), fi2 * masque)
+    fi = 0.45 * fi * lisse(0.7, 1.5, spectral(232, 2.4, 1, 5))  # rares : un enrobé entretenu
     rep = lisse(0.9, 1.0, spectral(233, 2.6, 1, 4))  # rapiéçages
     h = norm01(np.maximum(a1 * 0.5 * (0.6 + 0.6 * w.id), a2 * 0.62) + b * 0.05 - fi * 0.8 + _grain(234) * 0.03, 0.02, 99.98)
     pierre = np.where(a2 * 0.62 > a1 * 0.5 * (0.6 + 0.6 * w.id), w2.id2, w.id2)

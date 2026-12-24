@@ -32,6 +32,7 @@ export const texUniforms = {
   tLayN: { value: neutral(128, 128, 210, 255) },
   tDecA: { value: flat2D(0, 0, 0, 0) },
   tDecN: { value: flat2D(128, 128, 220, 255) },
+  tCloudShadow: { value: flat2D(255, 255, 255, 255) }, // remplacée par SKY : setCloudShadow(cloudShadowTexture)
 };
 
 let renderer = null, loader = null, size = '';

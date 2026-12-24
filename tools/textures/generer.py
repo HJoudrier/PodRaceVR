@@ -56,7 +56,7 @@ def encoder(exe, nom, alb, h, n, rug, ao, tmp):
         p = os.path.join(tmp, f'{nom}.a.{t}.png')
         Image.fromarray(np.dstack([u8(srgb(a)), u8(hh)])).save(p)
         f = os.path.join(SORTIE, f'{nom}.a.{t}.ktx2')
-        basisu(exe, p, f, '-q', '128', '-comp_level', '2', '-mipmap', '-no_multithreading')
+        basisu(exe, p, f, '-q', '88' if t == 1024 else '128', '-comp_level', '2', '-mipmap', '-no_multithreading')
         tailles[f] = os.path.getsize(f)
         if t != TAILLE_N:
             continue
@@ -78,7 +78,7 @@ def encoder(exe, nom, alb, h, n, rug, ao, tmp):
     return tailles
 
 
-RDO = '3.0'
+RDO = '4.5'
 
 
 def couche(exe, f, tmp, png):
