@@ -109,7 +109,7 @@ export const PLANETS = [
       // Crépuscule volcanique : soleil éteint par les cendres, la lave devient la lumière principale (éclairage par le bas).
       time: { label: 'Crépuscule de cendres', az: 24, el: 5.5, kelvin: 4600, lux: 90000, ev: -1.1 },
       atmosphere: { rayleigh: [9, 5, 4], mie: 5, mieColor: [1, 0.5, 0.26], mieG: 0.7, absorb: [0.3, 5, 10], fog: { visibility: 4200, height: 130, air: 4 }, clouds: { cover: 0.62, cirrus: 0.2, density: 1.6, tint: [0.62, 0.5, 0.46], sunThrough: 0.5 }, heat: 1, dust: 0.6 },
-      grade: { ev: 0.3, temp: 0.04, contrast: 1.06, saturation: 0.9, shadows: 0x6a4a5a, highlights: 0xffc890 },
+      grade: { fixed: 1.45, ev: 0.3, temp: 0.04, contrast: 1.06, saturation: 0.9, shadows: 0x6a4a5a, highlights: 0xffc890 },
       layers: { ground: 'gravel', groundAlt: 'rock', road: 'gravel', wall: 'lava', plateau: 'gravel', arch: 'lava', tunnel: 'lava', rock: 'rock' },
       skyTop: 0x5a2010, skyHorizon: 0xd87a34,
       suns: [{ color: 0xffb070, size: 1.5 }], stars: 0.25,
@@ -331,7 +331,7 @@ export const PLANETS = [
       // Fin d'après-midi : ciel rose poussiéreux, falaises en feu d'un côté, ombres violettes de l'autre.
       time: { label: 'Fin d\'après-midi', az: -72, el: 21, kelvin: 5400 },
       atmosphere: { rayleigh: [21, 11, 12], mie: 2.6, mieColor: [1, 0.64, 0.46], mieG: 0.7, absorb: [0.1, 4, 3.6], skyGain: 1.7, fog: { visibility: 7500, height: 200, air: 4 }, clouds: { cover: 0.2, cirrus: 0.34, density: 0.8, tint: [1, 0.9, 0.84] }, heat: 0.5, dust: 0.5, shafts: 0.6 },
-      grade: { ev: 0.05, temp: 0.0, contrast: 1.05, saturation: 0.9, shadows: 0x8a7ab8, highlights: 0xffdcb0 },
+      grade: { fixed: 1.3, ev: 0.05, temp: 0.0, contrast: 1.05, saturation: 0.9, shadows: 0x8a7ab8, highlights: 0xffdcb0 },
       layers: { ground: 'sand', groundAlt: 'rockStrata', road: 'clay', wall: 'rockStrata', plateau: 'gravel', arch: 'rockStrata', tunnel: 'rock', rock: 'rockStrata' },
       skyTop: 0xa4665a, skyHorizon: 0xf0cdb8,
       suns: [{ color: 0xfff0d0, size: 1.2 }], stars: 0,

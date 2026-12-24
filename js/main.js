@@ -668,7 +668,13 @@ function draw(dt) {
 
   // sortie de tunnel : sans passe de mesure, l'œil s'adapte d'après la position sur la piste
   const measured = full && T.name !== 'moyenne';
-  adaptation = damp(adaptation, !measured && race && race.playerCovered ? 1.5 : 1, 1.6, dt);
+  let open = 1;
+  if (!measured) {
+    open = track.def.theme.grade?.fixed ?? 1; // planètes sombres : ouverture de base, que la mesure trouve seule ailleurs
+    if (race && race.playerCovered) open *= 1.5;
+    else if (race) open *= 1 + 0.4 * clamp(((track.wallH[race.player.hint] || 0) - 12) / 25, 0, 1); // fond de canyon
+  }
+  adaptation = damp(adaptation, open, 1.6, dt);
   renderer.toneMappingExposure = adaptation;
 
   const vu = vignette.material.uniforms;
