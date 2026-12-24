@@ -1,195 +1,111 @@
-// Ciel, lumière du ciel et lointains : dôme céleste, soleils, brouillard, mer de nuages, montagnes.
+// Ciel, lumière du ciel et lointains : assemble les modules de js/gfx/atmosphere et tient à jour les uniforms partagés.
 import * as THREE from 'three';
-import { mulberry32, noise2 } from '../util.js';
-
-function makeSky(theme) {
-  const geo = new THREE.SphereGeometry(5000, 32, 16);
-  const suns = (theme.suns || []).slice(0, 2);
-  const sunU = (k) => {
-    const s = suns[k];
-    return {
-      dir: new THREE.Vector3(...(s ? s.dir : [0, 1, 0])).normalize(),
-      col: new THREE.Color(s ? s.color : 0xffffff),
-      glow: new THREE.Color(s ? s.glow || s.color : 0xffffff),
-      size: s ? s.size || 1 : 0,
-    };
-  };
-  const s0 = sunU(0), s1 = sunU(1);
-  const pl = theme.planet;
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: {
-      top: { value: new THREE.Color(theme.skyTop) },
-      horizon: { value: new THREE.Color(theme.skyHorizon) },
-      s0Dir: { value: s0.dir }, s0Col: { value: s0.col }, s0Glow: { value: s0.glow }, s0Size: { value: s0.size },
-      s1Dir: { value: s1.dir }, s1Col: { value: s1.col }, s1Glow: { value: s1.glow }, s1Size: { value: s1.size },
-      uStars: { value: theme.stars || 0 },
-      pDir: { value: new THREE.Vector3(...(pl ? pl.dir : [0, 1, 0])).normalize() },
-      pSize: { value: pl ? pl.size : 0 },
-      pCol: { value: new THREE.Color(pl ? pl.color : 0xffffff) },
-      pCol2: { value: new THREE.Color(pl ? pl.color2 || pl.color : 0xffffff) },
-      pBands: { value: pl ? pl.bands || 6 : 0 },
-      pRing: { value: pl && pl.ring ? 1 : 0 },
-    },
-    vertexShader: `
-      varying vec3 vDir;
-      void main() {
-        vDir = normalize(position);
-        vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        gl_Position = p.xyww;
-      }`,
-    fragmentShader: `
-      uniform vec3 top; uniform vec3 horizon;
-      uniform vec3 s0Dir; uniform vec3 s0Col; uniform vec3 s0Glow; uniform float s0Size;
-      uniform vec3 s1Dir; uniform vec3 s1Col; uniform vec3 s1Glow; uniform float s1Size;
-      uniform float uStars;
-      uniform vec3 pDir; uniform float pSize; uniform vec3 pCol; uniform vec3 pCol2; uniform float pBands; uniform float pRing;
-      varying vec3 vDir;
-      float hash3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-      vec3 sun(vec3 col, vec3 d, vec3 dir, vec3 c, vec3 g, float size) {
-        if (size <= 0.0) return col;
-        float s = dot(d, dir);
-        float r = 0.0185 * size;               // rayon angulaire (radians)
-        float cr = cos(r);
-        col += g * smoothstep(cos(r * 14.0), 1.0, s) * 0.35;
-        return mix(col, c, smoothstep(cr - 0.00025, cr, s));
-      }
-      void main() {
-        vec3 d = normalize(vDir);
-        float h = d.y;
-        vec3 col = mix(horizon, top, pow(smoothstep(-0.03, 0.55, h), 0.75));
-        if (uStars > 0.0) {
-          float st = step(0.9965, hash3(floor(d * 260.0)));
-          col += vec3(st) * uStars * smoothstep(0.02, 0.35, h);
-        }
-        if (pSize > 0.0) {
-          float cs = dot(d, pDir);
-          vec3 pu = normalize(cross(pDir, vec3(0.0, 1.0, 0.0)));
-          vec3 pv = cross(pu, pDir);
-          vec3 off = d - pDir * cs;
-          float sr = sin(pSize);
-          float lu = dot(off, pu) / sr, lv = dot(off, pv) / sr;
-          float inside = step(cos(pSize), cs);
-          if (pRing > 0.5) {
-            float er = length(vec2(lu, lv * 3.2));
-            float ring = step(1.35, er) * step(er, 1.85) * (1.0 - inside * step(0.0, lv));
-            col = mix(col, mix(pCol, pCol2, 0.5) * 1.05, ring * 0.75 * step(0.0, cs));
-          }
-          if (inside > 0.5) {
-            float band = step(0.0, sin(lv * pBands * 3.14159 + sin(lu * 3.0) * 0.6));
-            vec3 pc = mix(pCol, pCol2, band);
-            float shade = smoothstep(-1.1, 0.4, lu * 0.8 + lv * 0.3);
-            col = mix(col, pc * (0.45 + 0.55 * shade), 0.92);
-          }
-        }
-        col = sun(col, d, s0Dir, s0Col, s0Glow, s0Size);
-        col = sun(col, d, s1Dir, s1Col, s1Glow, s1Size);
-        gl_FragColor = vec4(col, 1.0);
-        #include <colorspace_fragment>
-      }`,
-  });
-  const sky = new THREE.Mesh(geo, mat);
-  sky.renderOrder = -10;
-  sky.frustumCulled = false;
-  sky.name = 'sky';
-  return sky;
-}
-
-function cloudTexture(c1, c2) {
-  const S = 256;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  g.fillStyle = '#' + new THREE.Color(c2).getHexString();
-  g.fillRect(0, 0, S, S);
-  const rnd = mulberry32(9);
-  for (let k = 0; k < 70; k++) {
-    const x = rnd() * S, y = rnd() * S, r = 14 + rnd() * 40;
-    for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) {
-      const grd = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
-      grd.addColorStop(0, '#' + new THREE.Color(c1).getHexString());
-      grd.addColorStop(0.7, '#' + new THREE.Color(c1).getHexString());
-      grd.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = grd;
-      g.beginPath(); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); g.fill();
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.repeat.set(14, 14);
-  return t;
-}
+import { G } from '../gfx/shared.js';
+import { T } from '../gfx/tier.js';
+import { atmosphere, sunLight, skySH, hemisphere, skyRadiance } from '../gfx/atmosphere/model.js';
+import { installFog, setFogTheme, setFogMedium } from '../gfx/atmosphere/fog.js';
+import { Clouds } from '../gfx/atmosphere/clouds.js';
+import { Dome } from '../gfx/atmosphere/dome.js';
+import { buildHorizon } from '../gfx/atmosphere/horizon.js';
+import { buildCloudSea } from '../gfx/atmosphere/cloudSea.js';
+import { buildVeils } from '../gfx/atmosphere/veils.js';
+import { Storm } from '../gfx/atmosphere/storm.js';
+import { reflections } from '../gfx/atmosphere/ibl.js';
 
 export function buildSky(env) {
-  const th = env.theme;
-  env.sky = makeSky(th);
-  env.group.add(env.sky);
-  env.scene.fog = new THREE.Fog(th.fog, th.fogNear, th.fogFar);
-  env.scene.background = new THREE.Color(th.skyHorizon);
+  const th = env.theme, a = atmosphere(th), sun = sunLight(th), sh = skySH(th), hemi = hemisphere(th);
+  installFog();
+  // uniforms partagés : soleil, ciel, état des surfaces, vent
+  G.uSunDir.value.set(...sun.dir);
+  G.uSunColor.value.setRGB(...sun.color);
+  sh.forEach((c, i) => G.uSkySH.value[i].set(c[0], c[1], c[2]));
+  G.uWet.value = th.atmosphere.wet || 0; G.uSnow.value = th.atmosphere.snow || 0; G.uDust.value = th.atmosphere.dust || 0;
+  G.uWaterLevel.value = th.water ? env.waterLevel : -1e4;
+  const wa = 0.7 + env.center.x * 0.001;
+  G.uWind.value.set(Math.cos(wa), Math.sin(wa), th.atmosphere.wind ?? 0.35, 0);
 
-  env.group.add(new THREE.HemisphereLight(th.hemiSky, th.hemiGround, th.hemiIntensity));
-  const sun = new THREE.DirectionalLight(th.sunColor, th.sunIntensity);
-  sun.position.set(...th.sunDir).multiplyScalar(1000);
-  env.group.add(sun);
-  env.sun = sun;
-  if (th.clouds) buildClouds(env);
-  buildMountains(env);
+  // brume : dense au niveau du sol, de l'eau ou des nuages
+  env.horizonBase = th.water ? env.waterLevel : env.baseline - 6;
+  const fogY = th.clouds ? th.clouds.y : env.elevated ? (th.water ? env.waterLevel : env.elevated.floorY) : env.horizonBase;
+  setFogTheme(th, fogY, th.water && !th.water.lava ? th.water.color : 0);
+  env.medium = 0;
+  const hz = skyRadiance(th, [a.dir[0], 0.02, a.dir[2]]).map((v) => Math.min(1, v));
+  env.scene.fog = new THREE.Fog(new THREE.Color().setRGB(...hz), 1, 1e5);   // active le brouillard ; ses valeurs sont ignorées (fog.js)
+  env.scene.background = null;
+
+  // lumières three : seulement pour les matériaux qui ne lisent pas G
+  env.sun = new THREE.DirectionalLight(new THREE.Color().setRGB(...sun.color), 1);
+  env.sun.position.set(...sun.dir).multiplyScalar(1000);
+  const hl = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
+  hl.color.setRGB(...hemi.up); hl.groundColor.setRGB(...hemi.down);
+  env.group.add(env.sun, hl);
+
+  // tout ce qui est « à l'infini », capturé ensemble pour l'éclairage par l'image
+  env.farGroup = new THREE.Group(); env.farGroup.name = 'lointains';
+  env.clouds = new Clouds(th);
+  env.dome = new Dome(th);
+  env.sky = env.dome.group;
+  env.farGroup.add(env.sky);
+  env.storm = th.atmosphere.storm > 0 ? new Storm(env.sky) : null;
+  const hor = buildHorizon(env); if (hor) env.farGroup.add(hor);
+  if (th.clouds) env.farGroup.add(buildCloudSea(env));
+  env.group.add(env.farGroup);
+  for (const v of buildVeils(env)) env.group.add(v);
+
+  // les cartes GPU (nuages, cube du ciel, sondes) sont calculées juste avant le premier rendu de la scène
+  env.skyReady = false; env.skyDt = 0;
+  const ground = new THREE.Vector3(...skyRadiance(th, [0, -1, 0]));
+  env.scene.onBeforeRender = (renderer) => prepareSky(env, renderer, ground);
+}
+
+let busy = false;
+export function prepareSky(env, renderer, ground) {
+  if (busy) return;
+  busy = true;
+  try {
+    if (!env.skyReady) {
+      env.skyReady = true;
+      env.clouds.prepare(renderer);
+      const eye = new THREE.Vector3(env.center.x, env.track.avgY + 25, env.center.z);
+      reflections.captureSky(renderer, env.scene, env.dome, env.farGroup, eye, ground);
+      env.group.add(env.farGroup);
+      if (env.dome.uPx) env.dome.uPx.value = Math.max(1.4, renderer.domElement.height / 520);
+      reflections.captureProbes(renderer, env.scene, probePoints(env), (o) => o === env.group || o === env.track.group);
+    } else if (env.skyDt > 0) { env.clouds.update(renderer, env.skyDt); env.skyDt = 0; }
+  } finally { busy = false; }
+}
+
+// Lieux où la réflexion diffère nettement du ciel : milieu de chaque tunnel, puis fond de canyon.
+function probePoints(env) {
+  const t = env.track, out = [];
+  const add = (i, h, radius) => out.push({ pos: new THREE.Vector3(t.px[i], t.py[i] + h, t.pz[i]), radius });
+  for (const s of t.tunnels) { const n = (s.i1 - s.i0 + t.N) % t.N; add((s.i0 + (n >> 1)) % t.N, 5, n * t.step * 0.42); }
+  let best = -1; t.wallH.forEach((h, i) => { if (!t.tunnel[i] && h > 25 && (best < 0 || h > t.wallH[best])) best = i; });
+  if (best >= 0) add(best, 6, 160);
+  return out.slice(0, 4);
+}
+
+const _s = new THREE.Vector3();
+// Position du soleil à l'écran (uv 0..1) et visibilité, pour la passe de rayons divins : out.x, out.y, out.z = force 0..1.
+export function sunScreen(camera, out) {
+  _s.copy(G.uSunDir.value).transformDirection(camera.matrixWorldInverse);
+  if (_s.z > -0.02) return out.set(0.5, 0.5, 0);
+  _s.applyMatrix4(camera.projectionMatrix);
+  return out.set(_s.x * 0.5 + 0.5, _s.y * 0.5 + 0.5, Math.max(0, 1 - Math.max(Math.abs(_s.x), Math.abs(_s.y)) / 1.8));
 }
 
 // Appelé à chaque image (camPos : position monde de la caméra).
 export function updateSky(env, camPos, dt) {
-  if (env.sky) env.sky.position.copy(camPos);
-}
-
-function buildClouds(env) {
-  const c = env.theme.clouds;
-  const g = new THREE.PlaneGeometry(14000, 14000, 1, 1);
-  g.rotateX(-Math.PI / 2);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: cloudTexture(c.color, c.color2 || c.color) }));
-  m.position.set(env.center.x, c.y, env.center.z);
-  m.name = 'clouds';
-  env.group.add(m);
-}
-
-function buildMountains(env) {
-  const th = env.theme;
-  const mt = th.mountains || {};
-  if (mt.style === 'none') return;
-  const R = 4300, segs = mt.style === 'city' ? 220 : 160;
-  const pos = [], col = [], idx = [];
-  const cTop = new THREE.Color(mt.color).lerp(new THREE.Color(th.fog), 0.35);
-  const cBot = new THREE.Color(th.fog);
-  const base = env.elevated ? env.elevated.floorY : env.baseline - 40;
-  const hm = mt.height || 1;
-  const rnd = mulberry32(31);
-  let cityH = 0;
-  for (let k = 0; k <= segs; k++) {
-    const a = (k / segs) * Math.PI * 2;
-    const x = env.center.x + Math.cos(a) * R, z = env.center.z + Math.sin(a) * R;
-    const kk = k % segs;
-    let hgt;
-    if (mt.style === 'city') {
-      if (k % 2 === 0) cityH = (120 + rnd() * 380) * hm;
-      hgt = cityH;
-    } else {
-      hgt = (90 + 260 * Math.max(0, noise2(kk * 0.11, 3.7) * 0.6 + noise2(kk * 0.37, 9.1) * 0.4 + 0.25)) * hm;
-    }
-    pos.push(x, base, z, x, base + hgt + (env.elevated ? -env.elevated.floorY * 0.6 : 40), z);
-    col.push(cBot.r, cBot.g, cBot.b, cTop.r, cTop.g, cTop.b);
-  }
-  for (let k = 0; k < segs; k++) {
-    const a = 2 * k;
-    idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
-  m.renderOrder = -5;
-  m.name = 'mountains';
-  env.group.add(m);
+  env.sky.position.copy(camPos);
+  env.skyDt += dt;
+  if (env.storm) env.storm.update(dt);
+  // rafales : somme de sinus incommensurables, 0..1
+  const t = G.uTime.value, w = G.uWind.value;
+  w.w = Math.max(0, 0.45 + 0.3 * Math.sin(t * 0.37) + 0.2 * Math.sin(t * 0.91 + 1.3) + 0.15 * Math.sin(t * 2.3 + 0.7)) * w.z;
+  // milieu fermé (tunnel, tunnel noyé) : la brume et les reflets suivent la caméra
+  const n = env.grid.nearest(camPos.x, camPos.z, 40), tr = env.track;
+  const inside = n.i >= 0 && tr.tunnel[n.i] && camPos.y < tr.py[n.i] + 18 ? 1 : 0;
+  env.medium += (inside - env.medium) * Math.min(1, dt * 3);
+  setFogMedium(env.medium < 0.002 ? 0 : env.medium);
+  reflections.update(env.scene, camPos, dt);
 }
