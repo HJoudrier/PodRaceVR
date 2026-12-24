@@ -41,6 +41,8 @@ export class TouchControls {
     this.used = false;            // un doigt a touché les commandes depuis le début
     this.tilt = { steer: 0, ok: false, listening: false, permission: 'unknown' };
     this.state = { throttle: 0, brake: 0, steer: 0, boost: false, repair: false };
+    this.out = { state: this.state, taps: null };
+    this.steer = 0;
     this.base = root.querySelector('.t-stick-base');
     this.knob = root.querySelector('.t-stick-knob');
     this.zone = root.querySelector('.t-stick-zone');
@@ -86,7 +88,9 @@ export class TouchControls {
       if (ang === null) return;
       this.tilt.ok = true;
       const a = Math.abs(ang) < TILT_DEAD ? 0 : Math.sign(ang) * (Math.abs(ang) - TILT_DEAD);
-      this.tilt.steer = clamp(a / (TILT_RANGE - TILT_DEAD), -1, 1);
+      // lissage des capteurs (bruit du gyroscope) : quelques échantillons, sans retard perceptible
+      const v = clamp(a / (TILT_RANGE - TILT_DEAD), -1, 1);
+      this.tilt.steer += (v - this.tilt.steer) * 0.45;
     });
   }
 
@@ -184,14 +188,20 @@ export class TouchControls {
       }
     }
     if (this.steerMode === 'tilt' && this.tilt.ok) steer = this.tilt.steer;
+    // un pouce qui se lève remet la direction au centre en deux ou trois images au lieu d'un à-coup
+    this.steer = Math.abs(steer) < Math.abs(this.steer) - 0.5 ? this.steer * 0.55 : steer;
+    steer = this.steer;
     if (this.autoThrottle && !brake) throttle = true;
     s.throttle = throttle ? 1 : 0;
     s.brake = brake ? 1 : 0;
     s.boost = boost;
     s.repair = repair;
     s.steer = steer;
-    const taps = new Set(this.taps);
+    // null si aucun appui bref : pas d'allocation par image
+    const taps = this.taps.size ? new Set(this.taps) : null;
     this.taps.clear();
-    return { state: s, taps };
+    const out = this.out;
+    out.taps = taps;
+    return out;
   }
 }
