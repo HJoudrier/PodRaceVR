@@ -52,7 +52,7 @@ export function hingeZ(look, D, axis) {
 export function buildEngine(K, look, D, B, d, P) {
   const L = look.len, R = look.rad, type = look.engine, prof = PROF[type], rnd = mulberry32(Math.round(L * 1000 + R * 77));
   const boxy = type === 'box';
-  const S = [10, 18, 26, 40][d];
+  const S = [10, 14, 20, 40][d];
   const shape = boxy ? (a, z) => {
     const t = z / L, k = clamp(Math.min((t + 0.44) / 0.1, (0.34 - t) / 0.12), 0, 1), n = lerp(2, 5.5, k);
     const c = Math.cos(a), s = Math.sin(a), q = Math.pow(Math.pow(Math.abs(c), n) + Math.pow(Math.abs(s), n), -1 / n);
@@ -68,7 +68,7 @@ export function buildEngine(K, look, D, B, d, P) {
     const full = a1 - a0 > 6.2, nV = Math.max(1, Math.round(((t1 - t0) * L) / (o.max || 0.95)));
     for (let k = 0; k < nV; k++) {
       const z0 = lerp(t0, t1, k / nV), z1 = lerp(t0, t1, (k + 1) / nV), eps = 0.022 / L, thick = o.thick ?? 0.05;
-      const J = d >= 2 ? [[z0, -thick], [z0, -0.006], [z0 + eps, 0], ...(d > 2 ? [[lerp(z0, z1, 0.33), 0], [lerp(z0, z1, 0.66), 0]] : [[lerp(z0, z1, 0.5), 0]]), [z1 - eps, 0], [z1, -0.006], [z1, -thick]]
+      const J = d >= 2 && a1 - a0 > 6.2 && d < 3 ? [[z0, -0.012], [z0 + eps, 0], [z1 - eps, 0], [z1, -0.012]] : d >= 2 ? [[z0, -thick], [z0, -0.006], [z0 + eps, 0], ...(d > 2 ? [[lerp(z0, z1, 0.33), 0], [lerp(z0, z1, 0.66), 0]] : [[lerp(z0, z1, 0.5), 0]]), [z1 - eps, 0], [z1, -0.006], [z1, -thick]]
         : [[z0, -thick], [z0, 0], [z1, 0], [z1, -thick]];
       const nA = Math.max(3, Math.round((S * (a1 - a0)) / (2 * PI))), I = [];
       const ea = 0.022 / R;
@@ -98,11 +98,11 @@ export function buildEngine(K, look, D, B, d, P) {
     const zF = -0.40 * L;
     K.mat(0x0b0b0d, 0.8, 0).disc(duct, zF + 0.16, S, { back: true, band: 'plain' });
     K.on(B.fan[ti]).mat(...P.blade);
-    const nb = [0, 13, 18, 24][d], hub = duct * 0.3, sp = D.spinner * duct * 0.6;
+    const nb = [0, 10, 14, 24][d], hub = duct * 0.3, sp = D.spinner * duct * 0.6;
     if (d) for (let k = 0; k < nb; k++) {
       const a0 = (k / nb) * 2 * PI, w = ((2 * PI) / nb) * 0.62;
-      K.grid(d > 1 ? 2 : 1, d > 1 ? 4 : 2, (i, j, out) => {
-        const s = j / (d > 1 ? 4 : 2), r = lerp(hub * 0.9, duct * 0.97, s), tw = lerp(0.5, 1.12, s), u = i / (d > 1 ? 2 : 1) - 0.5;
+      K.grid(d > 2 ? 2 : 1, d > 2 ? 4 : 2, (i, j, out) => {
+        const s = j / (d > 2 ? 4 : 2), r = lerp(hub * 0.9, duct * 0.97, s), tw = lerp(0.5, 1.12, s), u = i / (d > 2 ? 2 : 1) - 0.5;
         const c = lerp(0.8, 1.25, s) * w * 1.35, a = a0 + u * c * Math.sin(tw) / lerp(0.75, 1, s) + 0.12 * s * s;
         return out.set(Math.cos(a) * r, Math.sin(a) * r, zF + u * c * r * Math.cos(tw) * 1.25 + (0.25 - u * u) * 0.05);
       }, { uv: (u, v) => [u * 0.04 + k * 0.13, lerp(...BAND.brushed, v)], shade: (i, j) => 0.5 + 0.12 * j });
@@ -127,17 +127,17 @@ export function buildEngine(K, look, D, B, d, P) {
       for (const t of [o0, o1]) K.lathe([[cR(t) * 1.02, t * L - 0.045], [R * key(prof, t) * 0.975, t * L - 0.03], [R * key(prof, t) * 0.975, t * L + 0.03], [cR(t) * 1.02, t * L + 0.045]], S, { band: 'brushed', shape, wear: [0, 1, 1, 0] });
       // cœur du réacteur : fût, frettes, conduites, boîtiers
       K.mat(...P.core).lathe([[cR(o0), o0 * L], [cR(lerp(o0, o1, 0.5)) * 0.97, lerp(o0, o1, 0.5) * L], [cR(o1), o1 * L]], S, { band: 'metal', shape, shade: [0.45, 0.7, 0.45] });
-      const len = (o1 - o0) * L, nr = [0, 2, 3, 5][d];
+      const len = (o1 - o0) * L, nr = [0, 1, 2, 5][d];
       for (let k = 0; k < nr; k++) {
         const t = lerp(o0, o1, (k + 0.7) / (nr + 0.4)), r = cR(t);
         K.mat(...(k % 2 ? P.brass : P.steel)).lathe([[r * 0.98, t * L - 0.05], [r * 1.07, t * L - 0.032], [r * 1.07, t * L + 0.032], [r * 0.98, t * L + 0.05]], S, { band: 'brushed', shape, wear: [0, 1, 1, 0] });
       }
-      const np = [0, 5, 11, 20][d], tint = [P.copper, P.hose, P.steel, P.brass, P.hose, P.dark];
+      const np = [0, 3, 7, 20][d], tint = [P.copper, P.hose, P.steel, P.brass, P.hose, P.dark];
       for (let k = 0; k < np; k++) {
         const a = (k / np) * 2 * PI + rnd() * 0.18, r = 0.018 + rnd() * 0.028, lift = 0.05 + rnd() * 0.05, bend = (rnd() - 0.5) * 0.5 * (rnd() < 0.6 ? 0 : 1.6);
         const q = (s, h) => { const t = lerp(o0, o1, s), p = at(a + bend * s, t, 0), f = (cR(t) + h) / (R * key(prof, t)); return v3(p.x * f, p.y * f, p.z); };
         const m = tint[k % tint.length];
-        K.mat(...m).tube(curve([q(0.0, 0), q(0.1, lift), q(0.35, lift), q(0.65, lift), q(0.9, lift), q(1, 0)], [0, 5, 10, 16][d]), r, [0, 4, 5, 8][d], { band: m === P.hose ? 'ribs' : 'brushed' });
+        K.mat(...m).tube(curve([q(0.0, 0), q(0.1, lift), q(0.35, lift), q(0.65, lift), q(0.9, lift), q(1, 0)], [0, 4, 7, 16][d]), r, [0, 3, 5, 8][d], { band: m === P.hose ? 'ribs' : 'brushed' });
         if (d > 1 && k % 3 === 0) { const c = q(0.5, lift); K.mat(...P.steel).push().move(c.x, c.y, c.z).rod(r * 1.6, -0.03, 0.03, 8).pop(); }
       }
       // accessoires sous et sur le fût
@@ -173,13 +173,13 @@ export function buildEngine(K, look, D, B, d, P) {
     K.mat(...P.burnt);
     if (d) {
       K.lathe([[nr0, 0.322 * L], [nr0 * 0.99, zN], [lerp(nr0, noz, 0.25), zN + 0.05 * L]], S, { band: 'metal', wear: [0, 1, 0] });
-      const nf = [0, 10, 14, 18][d], z0 = zN + 0.035 * L, z1 = 0.5 * L;
+      const nf = [0, 8, 12, 18][d], z0 = zN + 0.035 * L, z1 = 0.5 * L;
       for (let k = 0; k < nf; k++) {
         const a = (k / nf) * 2 * PI, w = (PI / nf) * 1.12, up = k % 2 ? 0.012 : 0;
-        K.grid(d > 1 ? 3 : 1, d > 1 ? 3 : 1, (i, j, out) => {
-          const u = i / (d > 1 ? 3 : 1), v = j / (d > 1 ? 3 : 1), r = lerp(lerp(nr0, noz, 0.18), noz, Math.pow(v, 1.25)) + up + (d > 1 ? 0.014 * Math.sin(u * PI) : 0), b = a + (u * 2 - 1) * w * (1 - 0.1 * v);
+        K.grid(d > 2 ? 3 : 1, d > 2 ? 3 : 1, (i, j, out) => {
+          const u = i / (d > 2 ? 3 : 1), v = j / (d > 2 ? 3 : 1), r = lerp(lerp(nr0, noz, 0.18), noz, Math.pow(v, 1.25)) + up + (d > 2 ? 0.014 * Math.sin(u * PI) : 0), b = a + (u * 2 - 1) * w * (1 - 0.1 * v);
           return out.set(Math.cos(b) * r, Math.sin(b) * r, lerp(z0, z1, v));
-        }, { uv: (u, v) => [k * 0.093 + u * 0.09, lerp(...BAND.metal, v)], wear: (i, j) => (j === 3 || i === 0 || i === 3 ? 0.8 : 0), shade: (i, j) => (d > 1 ? 1 - 0.13 * j : 1 - 0.35 * j) * (k % 2 ? 0.86 : 1) });
+        }, { uv: (u, v) => [k * 0.093 + u * 0.09, lerp(...BAND.metal, v)], wear: (i, j) => (j === 3 || i === 0 || i === 3 ? 0.8 : 0), shade: (i, j) => (d > 2 ? 1 - 0.13 * j : 1 - 0.35 * j) * (k % 2 ? 0.86 : 1) });
       }
       // intérieur : parois au rouge, accroche-flammes, cône
       K.mat(...P.heat).lathe([[noz * 0.985, 0.5 * L], [noz * 0.93, zN + 0.09 * L], [nr0 * 0.8, zN - 0.02 * L]], S, { band: 'metal', shade: [0.30, 0.62, 1] });
@@ -216,7 +216,7 @@ export function buildEngine(K, look, D, B, d, P) {
     if (!d && f.span < 0.55) return;
     const a = (f.a * PI) / 180, sy = Math.sin(a), yo = f.yo ?? (sy > 0.2 ? yTop : sy < -0.2 ? yBot : yTop);
     const t = clamp(f.z + 0.1, -0.4, 0.33), sf = at(a, t, 0), base = Math.hypot(sf.x, sf.y) - 0.06 + (f.push || 0);
-    const cs = f.flap ? HINGE : 1, F = { ...f, n: [1, 2, 3, 5][d] };
+    const cs = f.flap ? HINGE : 1, F = { ...f, n: [1, 1, 2, 5][d] };
     K.push().move(0, yo, f.z * L).rot(0, 0, a - PI / 2).move(0, base, 0);
     K.on(fi === 0 && f.a > 20 && f.a < 160 ? B.finT : B.eng).mat(...P.paint2);
     if (!d) K.fin(F);
@@ -233,7 +233,7 @@ export function buildEngine(K, look, D, B, d, P) {
 
 // Pièces de caractère : ce qui fait reconnaître chaque glisseur de loin.
 function extras(K, look, D, B, d, P, { at, R, L, S, ys, cowl, rf }) {
-  const has = (n) => D.extras.includes(n), seg = [4, 5, 8, 12][d], n = [4, 6, 10, 16][d];
+  const has = (n) => D.extras.includes(n), seg = [4, 5, 6, 12][d], n = [4, 6, 8, 16][d];
   if (has('lance')) {
     K.mat(...P.steel).push().move(0, -R * 0.55, 0);
     K.lathe([[0.0, -0.5 * L - 1.75], [0.035, -0.5 * L - 1.5], [0.075, -0.5 * L - 0.3], [0.1, -0.42 * L]], seg, { band: 'brushed' });

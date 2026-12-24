@@ -43,7 +43,7 @@ const memo = (k, fn) => { if (!cache.has(k)) cache.set(k, fn()); return cache.ge
 export function podGeometry(look, d, player) {
   const i = index(look);
   return memo(`${i}|${d}|${player ? 1 : 0}`, () => {
-    const K = new Kit(), P = palette(look, i), D = designOf(look);
+    const K = new Kit(d), P = palette(look, i), D = designOf(look);
     for (const s of [-1, 1]) {
       const n = s < 0 ? 'L' : 'R';
       K.push().move((s * look.spacing) / 2, E.engineY, E.engineZ).scale(s, 1, 1);
@@ -61,7 +61,7 @@ export function podGeometry(look, d, player) {
 export function pilotGeometry(look, d, what) {
   const i = index(look);
   return memo(`${i}|${d}|${what}`, () => {
-    const K = new Kit();
+    const K = new Kit(d);
     K.push().move(0, 0, E.cockpitZ);
     buildPilot(K, look, B, d, palette(look, i), what);
     return K.build();

@@ -13,7 +13,9 @@ const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _r = new THREE.Vector3
 const _t = new THREE.Vector3(), _b = new THREE.Vector3(), _m3 = new THREE.Matrix3(), _m = new THREE.Matrix4(), _e = new THREE.Euler();
 
 export class Kit {
-  constructor() {
+  // d : niveau de détail ; sous 3, la petite visserie perd ses chanfreins et une partie de ses côtés
+  constructor(d = 3) {
+    this.d = d;
     this.pos = []; this.nrm = []; this.uv = []; this.col = []; this.surf = []; this.bi = []; this.bw = []; this.idx = [];
     this.m = new THREE.Matrix4(); this.stack = [];
     this.c = new THREE.Color(1, 1, 1);
@@ -57,7 +59,9 @@ export class Kit {
     return i;
   }
   begin() { this._nm = _m3.getNormalMatrix(this.m).clone(); this.flip = this.m.determinant() < 0; }
-  tri(a, b, c) { if (this.flip) this.idx.push(a, c, b); else this.idx.push(a, b, c); }
+  tri(a, b, c) { if (this.same(a, b) || this.same(b, c) || this.same(a, c)) return; if (this.flip) this.idx.push(a, c, b); else this.idx.push(a, b, c); }
+  // sommets confondus (pôle d'une sphère, centre d'un disque) : triangle sans surface
+  same(a, b) { const p = this.pos; return Math.abs(p[a * 3] - p[b * 3]) + Math.abs(p[a * 3 + 1] - p[b * 3 + 1]) + Math.abs(p[a * 3 + 2] - p[b * 3 + 2]) < 1e-6; }
   quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); }
 
   // Surface paramétrée fn(i, j, out) -> position ; normales par différences finies (sens : dP/di x dP/dj).
@@ -113,6 +117,10 @@ export class Kit {
   // Cylindre chanfreiné le long de Z, de z0 à z1.
   rod(r, z0, z1, seg = 8, o = {}) {
     const b = Math.min(r * 0.25, Math.abs(z1 - z0) * 0.25);
+    if (this.d < 3) {
+      seg = Math.max(5, Math.min(seg, r < 0.05 ? 6 : 10));
+      if (r < 0.09) { this.lathe([[r, z0], [r, z1]], seg, o); if (o.caps !== false && !o.simple) this.disc(r, z1, seg, o); return this; }
+    }
     if (o.simple) return this.lathe([[r, z0], [r, z1]], seg, o);
     this.lathe([[r - b, z0], [r, z0 + b], [r, z1 - b], [r - b, z1]], seg, { ...o, wear: [1, 0.6, 0.6, 1] });
     if (o.caps !== false) { this.disc(r - b, z0, seg, { back: true, band: o.band }); this.disc(r - b, z1, seg, o); }
@@ -140,6 +148,7 @@ export class Kit {
   // Boîte chanfreinée centrée. bev = 0 : boîte simple.
   box(w, h, d, bev = 0.02, band = 'brushed', o = {}) {
     this.begin();
+    if (this.d < 3 && Math.min(w, h, d) < 0.05) bev = 0;
     const soft = band === 'leather' || band === 'cloth' || band === 'plain', B = BAND[band], H = [w / 2, h / 2, d / 2], b = Math.min(bev, H[0] * 0.8, H[1] * 0.8, H[2] * 0.8);
     const taper = o.taper;                // (p) => déforme le coin
     const V = (x, y, z) => { _p.set(x, y, z); if (taper) taper(_p); return _p.clone(); };
@@ -174,7 +183,7 @@ export class Kit {
           poly([pt(u, a), pt(v, a), pt(v, c), pt(u, c)], dir);
         }
       }
-      if (!o.noCorners) for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) poly([pt(0, [x, y, z]), pt(1, [x, y, z]), pt(2, [x, y, z])], new THREE.Vector3(x, y, z));
+      if (!o.noCorners && this.d > 1) for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) poly([pt(0, [x, y, z]), pt(1, [x, y, z]), pt(2, [x, y, z])], new THREE.Vector3(x, y, z));
     }
     return this;
   }
