@@ -225,8 +225,9 @@ const JET_FRAG = `
       float w = R * (0.10 + 0.68 * pow(z, 0.62)) * (1.0 - 0.5 * smoothstep(0.7, 1.0, z));
       float r = length(p.xy) / w;
       float den = clamp((1.12 - r) * 1.5 + (n - 0.62) * (1.3 + 3.2 * z), 0.0, 1.0) * smoothstep(1.0, 0.6, z + (0.5 - n) * 0.5) * smoothstep(-0.05, 0.9, h);
-      float a = 1.0 - exp(-den * ds * 0.95), heat = clamp(den * 0.75 + (n - 0.6) * 1.5 - z * 0.45 + 0.28, 0.0, 1.0);
-      vec3 e = mix(mix(vEdge * vEdge * 0.7, vEdge * 1.15, smoothstep(0.0, 0.5, heat)), vCore, smoothstep(0.62, 1.1, heat)) * (0.3 + 0.8 * heat + 0.9 * heat * heat * heat);
+      float a = 1.0 - exp(-den * ds * 0.6), heat = clamp(den * 0.5 + (n - 0.6) * 2.4 - z * 0.6 - r * 0.3 + 0.5, 0.0, 1.0);
+      // du bord vers le cœur : suie rougeoyante, couleur du gaz, teinte intermédiaire, incandescence
+      vec3 e = mix(mix(vEdge * vEdge * 0.5, vEdge * 0.9 + vCore * 0.05, smoothstep(0.0, 0.35, heat)), mix(vEdge * 1.1 + vCore * 0.24, vCore, smoothstep(0.6, 1.0, heat)), smoothstep(0.2, 0.7, heat)) * (0.3 + 0.5 * heat + 1.5 * heat * heat * heat);
       col += e * a * tr; tr *= 1.0 - a * 0.85;
     }
     col /= 1.0 + 0.3 * max(col.r, max(col.g, col.b));
