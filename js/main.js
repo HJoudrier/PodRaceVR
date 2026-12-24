@@ -14,14 +14,20 @@ import { Race } from './race.js';
 import { Menu } from './ui.js';
 import { loadSettings, saveSettings, PODS } from './config.js';
 import { buildPod, animatePod, EYE } from './podModel.js';
-import { formatTime, clamp } from './util.js';
-import { MotionBlur } from './postfx.js';
+import { formatTime, clamp, damp } from './util.js';
 import { updateRaceCamera } from './camera.js';
 import { T, setTier } from './gfx/tier.js';
 import { G } from './gfx/shared.js';
 import { dynLights } from './gfx/lights.js';
 import { bake } from './gfx/bake.js';
 import { preloadTextures } from './gfx/materials/index.js';
+import { dynShadows, shadowReceiver } from './gfx/shadows.js';
+import { toneMap } from './gfx/post/tonemap.js';
+import { Pipeline } from './gfx/post/pipeline.js';
+import { Governor } from './gfx/post/governor.js';
+import { GpuTimer, PerfPanel } from './gfx/post/perf.js';
+import { detectDevice, params } from './gfx/post/device.js';
+import { prepareXR, tuneSession, applyXRScale, applyXRFoveation } from './gfx/post/vr.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -36,18 +42,26 @@ window.addEventListener('unhandledrejection', (e) => showError(e.reason));
 
 const settings = loadSettings();
 
+// Le palier dépend de l'appareil : on l'attend avant de créer quoi que ce soit (un seul chargement).
+const device = await detectDevice();
+chooseTier();
+
 // ------------------------------------------------------------------ rendu
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+// Anticrénelage du canevas : utile quand la scène y est dessinée directement (VR, basse) ; sinon il est fait dans la
+// cible HDR et le payer deux fois serait du gaspillage.
+const renderer = new THREE.WebGLRenderer({ antialias: device.xr || !T.post, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local');
-renderer.xr.setFoveation(1);
 document.body.appendChild(renderer.domElement);
 preloadTextures(renderer); // transcodeur + couches demandées ; ne bloque jamais
+toneMap.install(renderer, params.get('tone') || 'agx'); // ?tone=aces : autre opérateur, même étalonnage
 
-const motionBlur = new MotionBlur(renderer);
-// étalement maximal du flou (fraction de la distance au point de fuite) et allongement des traînées
+const pipeline = new Pipeline(renderer);
+const governor = new Governor();
+const gpuTimer = new GpuTimer(renderer);
+const perf = params.has('perf') ? new PerfPanel(renderer, pipeline, gpuTimer, governor) : null;
+// étalement maximal du flou de vitesse (fraction de la distance au point de fuite) et allongement des traînées
 const BLUR = { off: [0, 1], leger: [0.06, 1.15], normal: [0.11, 1.3], fort: [0.17, 1.5] };
 
 const scene = new THREE.Scene();
@@ -73,25 +87,39 @@ camera.add(vignette);
 
 let track, env, effects, audio, raiders, hazards, input, hud, cockpitHud, menu, touch;
 let touchSeen = false;
-let xrSupported = false;
-let worldDensity = null;
+let builtTier = null;      // palier avec lequel le monde actuel a été construit
+let debugCam = null;       // caméra libre des captures (tools/shot.mjs)
+let receiver = null;       // ?debug=shadows
+let adaptation = 1;        // adaptation de l'œil calculée ici quand aucune passe ne la mesure (VR, basse, moyenne)
+const post = { dt: 0, blur: 0, mask: [30, 62], vignette: { strength: 0, color: null }, movers: [], focus: 0 };
+const lastCam = new THREE.Vector3();
 let race = null;
 let mode = 'loading';
 let camMode = settings.camera;
 const dolly = new THREE.Group();
 let showroom = null;
 const cam = { yaw: 0, fov: 72, y: 0 };
-const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpV3 = new THREE.Vector3();
+const tmpV = new THREE.Vector3(), tmpV3 = new THREE.Vector3();
 const listener = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(), vel: new THREE.Vector3() };
-const bufSize = new THREE.Vector2();
+const bufSize = new THREE.Vector2(), tmpSize = new THREE.Vector2();
 
 const isXR = () => renderer.xr.isPresenting;
 
+// ------------------------------------------------------------------ écran de chargement
+// Progression réelle : chaque étape rend la main au navigateur pour que la barre se peigne.
+async function progress(p, text) {
+  $('loading-fill').style.transform = `scaleX(${clamp(p, 0, 1)})`;
+  $('loading-bar').setAttribute('aria-valuenow', Math.round(p * 100));
+  if (text) $('loading-step').textContent = text;
+  await new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 100); });
+}
+
 async function init() {
-  await new Promise((r) => setTimeout(r, 40));
+  await progress(0.02, 'Initialisation');
   effects = new Effects(scene);
   audio = new AudioSys();
   audio.setVolume(settings.volume);
+  audio.setMusicVolume(settings.musicVolume);
   if (!TRACKS.find((t) => t.id === settings.trackId)) settings.trackId = 'oumzara';
   await buildWorld(settings.trackId);
   input = new Input();
@@ -108,13 +136,14 @@ async function init() {
       saveSettings(s);
       if (!showroom || showroom.id !== s.podId) setShowroomPod(s.podId);
       audio.setVolume(s.volume);
+      audio.setMusicVolume(s.musicVolume);
       input.vrControl = s.vrControl;
       touch.configure({ steerMode: s.touchSteer, autoThrottle: s.autoThrottle });
       // iOS : l'accès aux capteurs d'inclinaison se demande pendant un geste (ce clic)
       if (s.touchSteer === 'tilt' && touchEnabled()) touch.requestTiltPermission();
-      applyQuality();
-      // la densité du décor change : on régénère le circuit (rare)
-      if (worldDensity !== null && qualityDensity() !== worldDensity && mode === 'menu') selectTrack(track.def.id, true);
+      // autre palier : les shaders et la densité du décor changent, on reconstruit le circuit (rare)
+      if (tierName() !== builtTier && mode === 'menu') selectTrack(track.def.id, true);
+      else applyQuality();
     },
     onStart: () => startRace(false),
     onStartVR: () => startRace(true),
@@ -124,8 +153,11 @@ async function init() {
   });
   setupXR();
   setupButtons();
-  applyQuality();
+  if (params.get('debug') === 'shadows') { receiver = shadowReceiver(); scene.add(receiver); }
   window.addEventListener('resize', onResize);
+  setShowroomPod(settings.podId);
+  updateMenu(0);
+  await prepareGpu();
   goMenu();
   $('loading').classList.add('hidden');
   renderer.setAnimationLoop(loop);
@@ -134,39 +166,93 @@ async function init() {
 // ------------------------------------------------------------------ circuits
 // Construit (ou reconstruit) le circuit, son décor et ses pillards.
 async function buildWorld(id) {
-  await bake.load(id); // éclairage précalculé du circuit (absent : éclairage neutre)
+  const def = getTrackDef(id);
+  await progress(0.05, 'Éclairage précalculé');
+  if (!(await bake.load(id))) bake.dispose(); // absent : éclairage neutre
+  await progress(0.12, 'Tracé de la piste');
   if (track) { scene.remove(track.group); disposeTree(track.group); }
   if (env) env.dispose();
   if (raiders) raiders.dispose();
   if (hazards) hazards.dispose();
-  setTier(effectiveQuality(), { xr: xrSupported, touch: isTouchDevice() });
-  const def = getTrackDef(id);
+  dynLights.clear();
+  dynShadows.clear();
+  chooseTier();
+  builtTier = T.name;
+  if (!pipeline.active) pipeline.dispose(); // palier sans post-traitement : les cibles HDR du palier précédent sont rendues
+  toneMap.setGrade(def.theme.grade);
   track = new Track(def);
   scene.add(track.build());
-  worldDensity = qualityDensity();
-  env = new Environment(scene, track, { density: worldDensity }).build();
+  await progress(0.4, 'Relief et décor');
+  env = new Environment(scene, track, { density: T.density }).build();
+  // le ciel est dessiné après les objets opaques : ses pixels cachés ne coûtent plus rien
+  if (env.sky && env.sky.isMesh) env.sky.renderOrder = 1;
+  await progress(0.65, 'Pièges et pillards');
   raiders = new Raiders(scene, track, effects, audio).build();
   hazards = new Hazards(scene, track, effects, audio).build();
   if (hud) hud.setTrack(track);
-  if (renderer && effects) applyQuality();
+  applyQuality();
+}
+
+// Compile tous les shaders et envoie géométries et textures à la carte graphique derrière l'écran de chargement :
+// aucune saccade de première apparition en course.
+async function prepareGpu() {
+  await progress(0.72, 'Compilation des shaders');
+  pipeline.scale = 0.12; // image de rodage minuscule : seul le travail de préparation compte
+  if (pipeline.active) { pipeline.ensure(); renderer.setRenderTarget(pipeline.rt); }
+  const mats = [...renderer.compile(scene, camera)];
+  renderer.setRenderTarget(null);
+  const total = mats.length || 1;
+  for (let wait = mats; wait.length;) {
+    // KHR_parallel_shader_compile : la compilation avance en tâche de fond, la barre suit
+    wait = wait.filter((m) => { const p = renderer.properties.get(m).currentProgram; return p && !p.isReady(); });
+    await progress(0.72 + 0.18 * (1 - wait.length / total));
+  }
+  await progress(0.92, 'Rodage');
+  const culled = [];
+  scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+  registerCasters();
+  dynShadows.update(renderer, camera, []);
+  if (pipeline.active) pipeline.warm(scene, camera);
+  else {
+    renderer.getSize(tmpSize);
+    renderer.setViewport(0, 0, 64, 36);
+    renderer.render(scene, camera);
+    renderer.setViewport(0, 0, tmpSize.x, tmpSize.y);
+  }
+  for (const o of culled) o.frustumCulled = true;
+  governor.reset();
+  applyQuality();
+  await progress(1, 'Prêt');
+}
+
+// Objets mobiles qui projettent une ombre dynamique
+function registerCasters() {
+  dynShadows.clear();
+  if (race) for (const r of race.racers) dynShadows.addCaster(r.model.root);
+  else if (showroom) dynShadows.addCaster(showroom.pod.root);
+  if (raiders.mesh) dynShadows.addCaster(raiders.mesh);
+  if (env.traffic && env.traffic.mesh) dynShadows.addCaster(env.traffic.mesh);
 }
 
 async function selectTrack(id, force = false) {
-  if (!force && track && track.def.id === id) return;
+  if (!force && track && track.def.id === id && tierName() === builtTier) return;
   const def = getTrackDef(id);
-  $('loading-text').textContent = `Cap sur ${def.planet}… génération du circuit « ${def.name} »`;
+  $('loading-text').textContent = `${def.planet} — ${def.name}`;
   $('loading').classList.remove('hidden');
-  await new Promise((r) => setTimeout(r, 60));
+  renderer.setAnimationLoop(null); // rien à dessiner derrière l'écran de chargement
   try {
     await buildWorld(id);
     settings.trackId = id;
     saveSettings(settings);
     setShowroomPod(settings.podId);
+    updateMenu(0);
     menu.refreshTrack();
+    await prepareGpu();
   } catch (e) {
     showError(e);
   }
   $('loading').classList.add('hidden');
+  renderer.setAnimationLoop(loop);
 }
 
 // ------------------------------------------------------------------ téléphone / qualité
@@ -176,31 +262,39 @@ function touchEnabled() {
   return isTouchDevice() || touchSeen;
 }
 
-function effectiveQuality() {
-  if (settings.quality !== 'auto') return settings.quality;
-  return isTouchDevice() || xrSupported ? 'moyenne' : 'haute';
+// Palier : ?tier= (essais) > casque autonome > réglage du menu > appareil.
+function chooseTier() {
+  if (device.tier && device.tier !== 'vr') return setTier(device.tier, { touch: isTouchDevice() });
+  const q = settings.quality !== 'auto' ? settings.quality : isTouchDevice() || device.headset ? 'moyenne' : 'haute';
+  return setTier(q, { xr: device.headset, touch: isTouchDevice() });
+}
+// Nom du palier que donneraient les réglages actuels, sans l'activer
+function tierName() {
+  const saved = { ...T }, name = chooseTier().name;
+  Object.assign(T, saved);
+  return name;
 }
 
-function qualityDensity() {
-  const q = effectiveQuality();
-  return q === 'basse' ? 0.5 : q === 'moyenne' ? 0.75 : 1;
+// Densité de pixels maximale du canevas par palier ; le régulateur réduit ensuite la résolution interne.
+const PIXEL_RATIO = { basse: 0.75, moyenne: 1.25, vr: 1, haute: 1.6, ultra: 2 };
+function applyResolution() {
+  if (isXR()) return;
+  const max = Math.min(window.devicePixelRatio || 1, PIXEL_RATIO[T.name]);
+  pipeline.scale = governor.scale;
+  pipeline.level = governor.level;
+  renderer.setPixelRatio(pipeline.active ? max : max * governor.scale);
+  renderer.setSize(window.innerWidth, window.innerHeight);
 }
 
 function applyQuality() {
-  const q = effectiveQuality();
-  const dpr = window.devicePixelRatio || 1;
-  const pr = q === 'basse' ? Math.min(dpr, 1) * 0.7 : q === 'moyenne' ? Math.min(dpr, 1.25) : Math.min(dpr, 1.6);
-  if (!isXR()) {
-    renderer.setPixelRatio(pr);
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  }
-  const f = q === 'basse' ? 0.4 : q === 'moyenne' ? 0.7 : 1;
-  effects.setQuality(f);
+  governor.enabled = settings.dynRes && !params.has('fixe');
+  if (!governor.enabled) governor.reset();
+  pipeline.lensFx = settings.lensFx;
+  applyResolution();
+  effects.setQuality(T.particles);
   effects.lineStretch = (BLUR[settings.motionBlur] || BLUR.normal)[1];
-  motionBlur.setQuality(q);
-  if (env.rockOutline) env.rockOutline.visible = q !== 'basse';
-  if (hazards) hazards.fxScale = f;
-  if (race) race.fxScale = f;
+  if (hazards) hazards.fxScale = T.particles;
+  if (race) race.fxScale = T.particles;
 }
 
 // Plein écran + verrouillage en paysage (Android ; ignoré sans erreur ailleurs). Doit suivre un geste.
@@ -224,49 +318,46 @@ function onResize() {
   if (isXR()) return;
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  applyResolution();
 }
 
 // ------------------------------------------------------------------ WebXR
 function setupXR() {
-  if (!navigator.xr) {
-    menu.setVR(false, 'WebXR indisponible ici. Sur Meta Quest 3, ouvrez cette page (en HTTPS) dans le navigateur du casque.');
-    return;
-  }
-  navigator.xr.isSessionSupported('immersive-vr').then((ok) => {
-    xrSupported = ok;
-    if (ok && settings.quality === 'auto' && worldDensity !== qualityDensity() && mode === 'menu') selectTrack(track.def.id, true);
-    menu.setVR(ok, ok ? 'Casque détecté : la course démarre directement dans le cockpit. Asseyez-vous confortablement !' : 'Mode VR immersif non disponible sur cet appareil.');
-  }).catch(() => menu.setVR(false, 'Impossible de vérifier la prise en charge de la VR.'));
+  // événement de three, émis une fois son propre état remis à zéro (celui de la session arriverait trop tôt)
+  renderer.xr.addEventListener('sessionend', onXREnd);
+  if (!navigator.xr) menu.setVR(false, 'WebXR indisponible ici. Sur Meta Quest 3, ouvrez cette page (en HTTPS) dans le navigateur du casque.');
+  else menu.setVR(device.xr, device.xr ? 'Casque détecté : la course démarre directement dans le cockpit. Asseyez-vous confortablement !' : 'Mode VR immersif non disponible sur cet appareil.');
 }
 
 function enterVR() {
+  prepareXR(renderer);
   // requestSession doit être appelé directement dans le geste utilisateur (clic)
   return navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }).then(async (session) => {
-    session.addEventListener('end', onXREnd);
     await renderer.xr.setSession(session);
-    try {
-      if (session.updateTargetFrameRate && session.supportedFrameRates) {
-        const rates = Array.from(session.supportedFrameRates);
-        const want = settings.vrRate;
-        const best = rates.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a), rates[0]);
-        if (best) await session.updateTargetFrameRate(best);
-      }
-    } catch (e) { /* fréquence non modifiable */ }
+    pipeline.dispose(); // aucune passe plein écran en VR : la mémoire des cibles va au casque
+    governor.reset(await tuneSession(renderer, session, settings.vrRate));
   });
 }
 
 function onXREnd() {
   if (mode !== 'menu') goMenu();
+  governor.reset();
   onResize();
 }
 
 // ------------------------------------------------------------------ hangar
 function disposeShowroom() {
   if (!showroom) return;
-  scene.remove(showroom.pod.root);
-  scene.remove(showroom.pod.shadow);
-  showroom.pod.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  freePod(showroom.pod);
+}
+
+// Retire un glisseur de la scène et libère sa mémoire graphique (les textures et matériaux partagés restent).
+function freePod(pod) {
+  const free = (o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material && !Array.isArray(o.material) && !o.material.userData.shared) o.material.dispose();
+  };
+  for (const root of [pod.root, pod.shadow]) if (root) { scene.remove(root); root.traverse(free); }
 }
 
 function setShowroomPod(id) {
@@ -281,6 +372,7 @@ function setShowroomPod(id) {
   pod.shadow.rotation.y = yaw;
   scene.add(pod.root, pod.shadow);
   showroom = { id, pod, angle: showroom ? showroom.angle : 2.4, t: 0 };
+  registerCasters();
 }
 
 function updateMenu(dt) {
@@ -294,7 +386,7 @@ function updateMenu(dt) {
   const narrow = window.innerWidth < 1000;
   const R = narrow ? 26 : 22;
   camera.position.set(c.x + Math.sin(a) * R, c.y + 6, c.z + Math.cos(a) * R);
-  camera.lookAt(c.x, c.y - (narrow ? 6 : 3.2), c.z);
+  camera.lookAt(c.x, c.y - (narrow ? 6 : 0.8), c.z);
   camera.fov = 50;
   camera.updateProjectionMatrix();
 }
@@ -314,13 +406,16 @@ function goMenu() {
   env.setStartLights(0);
   effects.clear();
   vignette.material.uniforms.uStrength.value = 0;
+  pipeline.cut();
 }
 
 function endRace() {
   if (!race) return;
   cockpitHud.detach();
   if (dolly.parent) dolly.parent.remove(dolly);
+  const pods = race.racers.map((r) => r.model);
   race.dispose();
+  pods.forEach(freePod);
   race = null;
   audio.stopRace();
   raiders.reset();
@@ -345,13 +440,12 @@ function beginRace() {
   endRace();
   disposeShowroom();
   showroom = null;
+  pipeline.cut();
   effects.clear();
   hazards.time = 0;
   race = new Race({ scene, track, env, effects, audio, raiders, hazards, settings, hud, cockpitHud });
-  race.fxScale = effects.quality;
-  race.haptic = (pattern) => {
-    if (touch.visible && navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) { /* refusé */ } }
-  };
+  race.fxScale = T.particles;
+  registerCasters();
   const pm = race.player.model;
   pm.root.add(dolly);
   dolly.position.copy(EYE);
@@ -439,8 +533,9 @@ function setupButtons() {
 
 // ------------------------------------------------------------------ boucle principale
 const clock = new THREE.Clock();
-function loop() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+function loop(time, frame) {
+  const realDt = clock.getDelta(), dt = Math.min(realDt, 0.05);
+  if (perf) perf.begin();
   const session = renderer.xr.getSession();
   // commandes tactiles visibles uniquement pendant la course (hors VR)
   const touchOn = touchEnabled() && !isXR();
@@ -482,7 +577,7 @@ function loop() {
       listener.vel.copy(p.vel);
       renderer.getDrawingBufferSize(bufSize);
       effects.setPixelScale(bufSize.y / 2);
-      effects.update(dt, listener.pos, p.vel, Math.abs(p.speed), p.boost, p.groundY);
+      effects.update(dt * race.timeScale, listener.pos, p.vel, Math.abs(p.speed), p.boost, p.groundY);
       race.camPos = listener.pos;
       audio.covered = !!race.playerCovered;
       audio.update(dt, listener, p, race.racers.filter((r) => !r.isPlayer), mode === 'paused');
@@ -497,6 +592,7 @@ function loop() {
       effects.setPixelScale(bufSize.y / 2);
       effects.update(dt, camera.position, tmpV3.set(0, 0, 0), 0, false, 0);
     }
+    if (debugCam) placeDebugCam();
     G.uTime.value += dt;
     dynLights.update(race ? listener.pos : camera.position, dt);
     env.update(camera, dt, bufSize.y / 2, !!(race && race.playerCovered));
@@ -505,27 +601,81 @@ function loop() {
     renderer.setAnimationLoop(null);
     return;
   }
-  // flou de mouvement à l'écran, de plus en plus fort avec la vitesse (jamais en VR)
-  let blurAmt = 0;
-  const bset = BLUR[settings.motionBlur] || BLUR.normal;
-  if (race && !isXR() && bset[0] > 0 && (mode === 'race' || mode === 'paused' || mode === 'results')) {
-    const p = race.player;
-    const sf = Math.pow(clamp((Math.abs(p.speed) - 60) / 180, 0, 1), 1.4);
-    blurAmt = bset[0] * (sf + (p.boost ? 0.35 : 0));
-    if (mode !== 'paused') motionBlur.updateCenter(camera, p.vel, dt);
+  draw(dt);
+  // budget d'image : la résolution, puis les effets, s'ajustent au temps réellement mesuré
+  const gpu = gpuTimer.poll();
+  if (governor.update(realDt, gpu, pipeline.active ? 3 : isXR() ? 2 : 0)) {
+    if (isXR()) applyXRFoveation(renderer, governor); else applyResolution();
   }
-  if (blurAmt > 0.002) {
-    // zone nette autour de la caméra : le cockpit en vue intérieure, tout le pod en vue poursuite
+  if (isXR()) applyXRScale(renderer, frame, governor);
+  if (perf) perf.end(realDt);
+}
+
+function placeDebugCam() {
+  const c = debugCam;
+  if (camera.parent !== scene) scene.add(camera);
+  camera.position.set(c.x, c.y, c.z);
+  camera.rotation.set(c.pitch, c.yaw, 0, 'YXZ');
+  camera.fov = c.fov || 70;
+  camera.updateProjectionMatrix();
+}
+
+function draw(dt) {
+  const full = pipeline.active, inRace = race && mode !== 'menu';
+  camera.updateWorldMatrix(true, false);
+  // flou de vitesse à l'écran, de plus en plus fort avec la vitesse (jamais en VR)
+  post.blur = 0;
+  if (inRace && full && T.motionBlur && !debugCam) {
+    const p = race.player, bset = BLUR[settings.motionBlur] || BLUR.normal;
+    post.blur = bset[0] * (Math.pow(clamp((Math.abs(p.speed) - 60) / 180, 0, 1), 1.4) + (p.boost ? 0.35 : 0));
+    if (mode !== 'paused') pipeline.updateCenter(camera, p.vel, dt);
+    // zone nette autour de la caméra : le cockpit en vue intérieure, tout le glisseur en vue poursuite
     const cockpit = camMode === 'cockpit';
-    motionBlur.render(scene, camera, blurAmt, cockpit ? 14 : 30, cockpit ? 38 : 62);
-  } else {
-    renderer.render(scene, camera);
+    post.mask[0] = cockpit ? 14 : 30; post.mask[1] = cockpit ? 38 : 62;
   }
+  dynShadows.update(renderer, camera, race ? race.racers : showroom ? [{ model: showroom.pod }] : []);
+  if (receiver) moveReceiver();
+
+  // sortie de tunnel : sans passe de mesure, l'œil s'adapte d'après la position sur la piste
+  const measured = full && T.name !== 'moyenne';
+  adaptation = damp(adaptation, !measured && race && race.playerCovered ? 1.5 : 1, 1.6, dt);
+  renderer.toneMappingExposure = adaptation;
+
+  const vu = vignette.material.uniforms;
+  vignette.visible = !full && vu.uStrength.value > 0.004;
+  if (!full) { renderer.setRenderTarget(null); gpuTimer.begin('scène'); renderer.render(scene, camera); gpuTimer.end(); return; }
+  camera.getWorldPosition(tmpV);
+  if (tmpV.distanceToSquared(lastCam) > 1600) pipeline.cut(); // réapparition, changement de plan
+  lastCam.copy(tmpV);
+  post.dt = dt;
+  post.vignette.strength = Math.max(0.22, vu.uStrength.value);
+  post.vignette.color = vu.uColor.value;
+  post.movers.length = 0;
+  if (race) for (const r of dynShadows.near) post.movers.push(r.model.root); else if (showroom) post.movers.push(showroom.pod.root);
+  // profondeur de champ : hangar et arrivée seulement
+  const subject = mode === 'menu' && showroom ? showroom.pod.root : mode === 'results' && race ? race.player.model.root : null;
+  post.focus = subject && !debugCam ? subject.position.distanceTo(tmpV) : 0;
+  pipeline.render(scene, camera, post, gpuTimer);
+}
+
+// ?debug=shadows : plan receveur sous le joueur
+function moveReceiver() {
+  const o = race ? race.player.model.root : showroom && showroom.pod.root;
+  if (!o) return;
+  receiver.position.set(o.position.x, (race ? race.player.groundY : o.position.y - 1.8) + 0.25, o.position.z);
+  receiver.rotation.y = o.rotation.y;
 }
 
 // petit accès de débogage
 window.__pod = {
   get race() { return race; }, get track() { return track; }, get touch() { return touch; }, get mode() { return mode; }, scene, camera, renderer, settings,
+  pipeline, governor, T, G, dynShadows, toneMap, get env() { return env; },
+  // caméra fixe : { x, y, z, yaw, pitch, fov } ou { s, h, back } le long de la piste ; null pour revenir au jeu
+  setCamera(c) {
+    if (c && c.s !== undefined) { const p = track.sample(c.s, c.lat || 0); c = { x: p.x, y: p.y + (c.h ?? 5), z: p.z, yaw: Math.atan2(-p.tx, -p.tz), pitch: c.pitch ?? -0.05, fov: c.fov }; }
+    debugCam = c;
+    if (!c && race) applyCameraMode(true);
+  },
   beginRace: () => { audio.init(); beginRace(); }, goMenu: () => goMenu(), selectTrack: (id) => selectTrack(id),
   // simulation accélérée sans rendu (tests) : inp = 'auto' -> pilote automatique
   sim(sec, inp = 'auto', cruise = 400) {

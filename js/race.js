@@ -3,11 +3,28 @@ import * as THREE from 'three';
 import { PODS, AI_PILOTS, STAT_KEYS, finalStats, DIFFICULTY, BREAKDOWNS, RAIDERS } from './config.js';
 import { Racer } from './racer.js';
 import { engineRearWorld } from './podModel.js';
-import { SYSTEM_LABELS } from './damage.js';
-import { clamp, shuffle, formatTime } from './util.js';
+import { clamp, damp, shuffle, formatTime } from './util.js';
+import { InputBuffer } from './feel/buffer.js';
+import { haptics } from './feel/haptics.js';
+import { shakeScale } from './camera.js';
+import { surfaceAt, roadSurface } from './feel/surface.js';
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _r = new THREE.Vector3();
+
+// Départ canon : le gaz doit être enfoncé dans cette fenêtre avant le feu vert (ou juste après).
+const CANNON_EARLY = 0.55, CANNON_LATE = 0.22;
+const V_CANNON = 21, V_START = 12;
+// Arrêt sur impact : échelle de temps et durée maximale (s, temps réel).
+const STOP_SCALE = 0.12, STOP_MAX = 0.11;
+
+function byRank(a, b) {
+  if (a.finished && b.finished) return a.finishTime - b.finishTime;
+  if (a.finished) return -1;
+  if (b.finished) return 1;
+  return b.distance - a.distance;
+}
 
 export class Race {
   constructor({ scene, track, env, effects, audio, raiders, hazards, settings, hud, cockpitHud }) {
@@ -33,7 +50,17 @@ export class Race {
     this.finishOrder = [];
     this.archIndex = 0;
     this.endTimer = 0;
-    this.haptic = null;   // vibration du téléphone (branchée par main.js)
+    this.shake = 0;       // « trauma » de la caméra (0..1), lu par camera.js
+    this.kick = 0;        // coup latéral à transmettre à la caméra (signé), consommé par camera.js
+    this.stopT = 0;       // arrêt sur impact restant (s, temps réel)
+    this.stopCd = 0;
+    this.timeScale = 1;   // échelle de temps courante de la course
+    this.buffer = new InputBuffer();
+    this.launched = false;
+    this.lastContact = -9;
+    this.grazes = 0;      // frôlements réussis
+    haptics.enabled = settings.haptics !== false;
+    this.audio.setWorld(this.track, this);
     this.fxScale = 1;     // densité des particules selon la qualité graphique
     this.build();
   }
@@ -81,6 +108,7 @@ export class Race {
       this.scene.add(r.model.root);
       this.scene.add(r.model.shadow);
     });
+    this.sorted = this.racers.slice();
     this.raiders.configure(this.raiderCfg, this.difficulty);
     this.raiders.reset();
     this.updatePlaces();
@@ -90,13 +118,36 @@ export class Race {
     for (const r of this.racers) {
       this.scene.remove(r.model.root);
       this.scene.remove(r.model.shadow);
-      r.model.root.traverse((o) => { if (o.geometry && o.geometry !== undefined) o.geometry.dispose?.(); });
+      r.model.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     }
     this.racers = [];
+    this.audio.setWorld(null, null);
   }
 
   displayLap(r) {
     return clamp(Math.floor(r.distance / this.track.length) + 1, 1, this.laps);
+  }
+
+  // ------------------------------------------------------------------ sensations
+  get inVR() { return !!this.cockpitHud.vr; }
+
+  trauma(x) { this.shake = Math.min(1, Math.max(this.shake, x) + x * 0.15); }
+
+  // Bref ralenti sur les gros chocs : jamais en casque, jamais deux fois de suite, jamais si les secousses
+  // sont coupées dans les réglages.
+  hitStop(force) {
+    if (this.inVR || this.stopCd > 0 || force < 0.45 || shakeScale(this.settings) === 0) return;
+    this.stopT = STOP_MAX * clamp(force, 0, 1);
+    this.stopCd = 1.4;
+  }
+
+  // Avance l'arrêt sur impact et renvoie le pas de temps de la course.
+  scaleTime(dt) {
+    this.stopCd -= dt;
+    let target = 1;
+    if (this.stopT > 0) { this.stopT -= dt; target = STOP_SCALE; }
+    this.timeScale = target < 1 ? target : Math.min(1, this.timeScale + dt * 9);
+    return dt * this.timeScale;
   }
 
   // ------------------------------------------------------------------ événements de dégâts
@@ -105,12 +156,17 @@ export class Race {
     const fwd = racer.forward(_v);
     _v2.copy(racer.pos);
     if (obstacle) _v2.set(obstacle.x, racer.pos.y, obstacle.z).lerp(racer.pos, 0.5);
-    else { const r = racer.right(new THREE.Vector3()); _v2.addScaledVector(r, side * 2.5).addScaledVector(fwd, -4); }
+    else _v2.addScaledVector(racer.right(_r), side * 2.5).addScaledVector(fwd, -4);
     this.effects.sparks(_v2, null, Math.min(40, 8 + amount), 25);
+    const force = clamp(amount / 35, 0.1, 1);
+    racer.jolt(side || 1, force);
     if (racer.isPlayer) {
-      if (this.haptic) this.haptic(Math.round(clamp(15 + amount * 1.5, 15, 90)));
-      this.audio.hit(clamp(amount / 40, 0.1, 1));
-      this.shake = Math.max(this.shake || 0, clamp(amount / 30, 0.2, 1));
+      this.lastContact = this.time;
+      haptics.play(force > 0.6 ? 'heavy' : 'hit', force, side);
+      this.audio.hit(force, kind === 'racer' ? 'metal' : this.wallSurface(), side);
+      this.trauma(clamp(amount / 30, 0.2, 1));
+      this.kick += side * force;
+      this.hitStop(force);
       if (amount > 12) this.flashDamage = 0.5;
     }
     this.checkDestroyed(racer);
@@ -123,19 +179,27 @@ export class Race {
       _v2.y -= 0.5;
       this.effects.sparks(_v2, racer.vel.clone().multiplyScalar(-0.02), 2, 15);
     }
-    if (racer.isPlayer) this.shake = Math.max(this.shake || 0, 0.15);
+    if (racer.isPlayer) { this.lastContact = this.time; this.shake = Math.max(this.shake, 0.22); }
+  }
+
+  // Matière des parois autour du joueur (son des chocs)
+  wallSurface() {
+    const t = this.track, i = this.player.hint;
+    return t.railed || t.deck[i] || t.theme.wallStyle === 'city' ? 'metal' : roadSurface(t) === 'ice' ? 'ice' : 'rock';
   }
 
   onLaserHit(racer, point, boltVel) {
     const r = racer.right(_v);
     const side = Math.sign((point.x - racer.pos.x) * r.x + (point.z - racer.pos.z) * r.z) || 1;
     racer.damage.applyHit(11 + Math.random() * 7, side, 'laser', this.time);
+    racer.jolt(side, 0.4);
     this.effects.sparks(point, null, 25, 30);
     this.effects.flash(point, 0xff6a30, 7);
     if (racer.isPlayer) {
-      if (this.haptic) this.haptic([45, 30, 45]);
+      haptics.play('laser', 0.8, side);
       this.audio.laserHit();
-      this.shake = Math.max(this.shake || 0, 0.6);
+      this.trauma(0.55);
+      this.kick += side * 0.4;
       this.flashDamage = 0.6;
       const msg = `TOUCHÉ PAR UN ${this.raiders.name || 'PILLARD'} !`;
       this.hud.alert(msg);
@@ -152,7 +216,8 @@ export class Race {
       this.effects.explosion(racer.pos.clone().addScaledVector(racer.forward(_v), 4));
       this.audio.explosion(racer.pos);
       if (racer.isPlayer) {
-        if (this.haptic) this.haptic([200, 80, 300]);
+        haptics.play('destroyed');
+        this.trauma(1);
         this.hud.message('GLISSEUR DÉTRUIT', "L'équipe de dépannage répare… retour en piste", 2.8, 'danger');
         this.cockpitHud.message('GLISSEUR DÉTRUIT', 'Retour en piste…', 2.8, '#ff6644');
       }
@@ -200,7 +265,8 @@ export class Race {
       this.audio.splash(p);
     }
     if (racer.isPlayer) {
-      if (this.haptic) this.haptic([120, 60, 200]);
+      haptics.play('fall');
+      this.trauma(0.7);
       const sub = w ? (w.lava ? 'Englouti par la lave…' : "Plouf ! L'équipe de secours vous repêche…") : 'Trop lent pour franchir le saut…';
       this.hud.message('CHUTE !', sub, 2.2, 'danger');
       this.cockpitHud.message('CHUTE !', sub, 2.2, '#ff6644');
@@ -212,9 +278,10 @@ export class Race {
     const dmg = (vImpact - 15) * 0.6;
     if (dmg > 0.5) racer.damage.applyHit(dmg, 0, 'landing', this.time);
     if (racer.isPlayer) {
-      this.shake = Math.max(this.shake || 0, Math.min(1, vImpact / 28));
-      this.audio.hit(Math.min(0.8, vImpact / 40));
-      if (this.haptic) this.haptic(Math.round(Math.min(90, vImpact * 3)));
+      const k = clamp(vImpact / 32, 0, 1);
+      this.trauma(k);
+      this.audio.land(k, racer.surface);
+      haptics.play('land', k);
     }
     this.effects.impactDust(new THREE.Vector3(racer.pos.x, racer.groundY + 0.3, racer.pos.z));
     this.checkDestroyed(racer);
@@ -229,10 +296,10 @@ export class Race {
       const msg = jet.style.label === 'FLAMMES' ? 'BRÛLÉ PAR LES FLAMMES !' : `TOUCHÉ : ${jet.style.label} !`;
       this.hud.alert(msg);
       this.cockpitHud.alert(msg);
-      this.shake = Math.max(this.shake || 0, 0.5);
+      this.trauma(0.45);
       this.flashDamage = 0.5;
-      this.audio.hit(0.4);
-      if (this.haptic) this.haptic([40, 20, 40]);
+      this.audio.hit(0.4, 'sand');
+      haptics.play('flame');
     }
     this.checkDestroyed(racer);
   }
@@ -277,6 +344,9 @@ export class Race {
             const jImp = (-(1 + 0.35) * vn) / (1 / ma + 1 / mb);
             this.impulseRacer(a, (jImp / ma) * nx, (jImp / ma) * nz);
             this.impulseRacer(b, (-jImp / mb) * nx, (-jImp / mb) * nz);
+            // le choc ne passe pas par le centre : chaque corps pivote (moment = bras de levier x impulsion)
+            a.spin = clamp(a.spin + ((p.z - a.pos.z) * nx - (p.x - a.pos.x) * nz) * (jImp / ma) * 0.006, -0.7, 0.7);
+            b.spin = clamp(b.spin - ((q.z - b.pos.z) * nx - (q.x - b.pos.x) * nz) * (jImp / mb) * 0.006, -0.7, 0.7);
             const sev = -vn;
             if (sev > 4 && (a.hitCooldown <= 0 || b.hitCooldown <= 0)) {
               const sideA = Math.sign(-nx * a.right(_v).x - nz * a.right(_v).z) || 1;
@@ -310,8 +380,10 @@ export class Race {
   // ------------------------------------------------------------------ boucle
   update(dt, input) {
     const p = this.player;
-    this.shake = Math.max(0, (this.shake || 0) - dt * 2.5);
+    dt = this.scaleTime(dt);
+    this.shake = Math.max(0, this.shake - dt * (this.shake > 0.5 ? 2.2 : 1.4));
     this.flashDamage = Math.max(0, (this.flashDamage || 0) - dt);
+    const inp = this.buffer.apply(input, dt, p.damage.factors().canBoost);
 
     if (this.state === 'countdown') {
       this.countdown -= dt;
@@ -319,6 +391,7 @@ export class Race {
       if (n !== this.lastBeep && n <= 3 && n >= 1) {
         this.lastBeep = n;
         this.audio.beep(false);
+        haptics.play('tick', 0.5);
         this.hud.message(String(n), '', 0.9, 'count');
         this.cockpitHud.message(String(n), '', 0.9);
       }
@@ -334,20 +407,25 @@ export class Race {
         this.time = 0;
         this.env.setStartLights(5, true);
         this.audio.beep(true);
-        this.hud.message('PARTEZ !', '', 1.2, 'go');
-        this.cockpitHud.message('PARTEZ !', '', 1.2, '#7dff8a');
-        // départ canon : petit bonus si le joueur accélérait au bon moment
-        if (input.throttle > 0.5) p.vel.copy(p.forward(_v)).multiplyScalar(12);
+        const b = this.buffer;
+        const cannon = b.sawIdle && b.throttleAge >= 0 && b.throttleAge <= CANNON_EARLY;
+        this.launched = input.throttle > 0.5;
+        this.launch(this.launched ? (cannon ? V_CANNON : V_START) : 0, cannon);
       }
       this.syncAll(dt);
       return;
     }
 
+    // réaction juste après le feu : elle compte aussi comme un départ canon
+    if (!this.launched && this.time < CANNON_LATE && input.throttle > 0.5) {
+      this.launched = true;
+      this.launch(V_CANNON, true);
+    }
     this.time += dt;
     // physique en sous-pas pour la stabilité à haute vitesse
     const steps = Math.ceil(dt / (1 / 120));
     const h = dt / steps;
-    let pin = input;
+    let pin = inp;
     if (p.finished) pin = p.autopilotInput(this.track, 60, this);
     for (let k = 0; k < steps; k++) {
       if (!p.destroyed) p.updatePlayerPhysics(h, pin, this.track, this);
@@ -358,7 +436,7 @@ export class Race {
     if (!p.destroyed) {
       const wasBoost = this._wasBoost;
       p.damage.update(dt, pin.repair, true, p.boost);
-      if (p.boost && !wasBoost) this.audio.boostOn();
+      if (p.boost && !wasBoost) { this.audio.boostOn(); haptics.play('boost', 0.8); }
       this._wasBoost = p.boost;
       if (input.cycle) p.damage.cycleTarget();
       if (input.reset) this.resetPlayer();
@@ -390,7 +468,11 @@ export class Race {
     }
     this.raiders.update(dt, this);
     if (this.hazards) this.hazards.update(dt, this, this.camPos || this.player.pos);
-    this.playerCovered = !!this.track.tunnel[this.player.hint];
+    this.playerCovered = !!this.track.tunnel[p.hint];
+    p.surface = surfaceAt(this.track, p);
+    this.updateDraft(dt);
+    if (!p.finished) this.checkGrazes();
+    haptics.update(dt, p);
     this.updateLaps();
     this.updatePlaces();
     this.passArches();
@@ -401,6 +483,67 @@ export class Race {
       this.endTimer += dt;
       if (this.endTimer > 4 && this.state !== 'finished') this.state = 'finished';
     }
+  }
+
+  // Lancement au feu vert : v = élan donné au joueur (m/s).
+  launch(v, cannon) {
+    const p = this.player;
+    if (v) p.vel.copy(p.forward(_v)).multiplyScalar(v);
+    if (cannon) { this.audio.boostOn(); haptics.play('go'); this.trauma(0.25); }
+    this.hud.message('PARTEZ !', cannon ? 'Départ canon !' : '', 1.2, 'go');
+    this.cockpitHud.message('PARTEZ !', cannon ? 'Départ canon !' : '', 1.2, '#7dff8a');
+  }
+
+  // Aspiration : un pod calé 8 à 48 m derrière un autre, dans le même couloir, gagne un peu de vitesse.
+  updateDraft(dt) {
+    const L = this.track.length;
+    for (const r of this.racers) {
+      let best = 0;
+      if (!r.destroyed && !r.airborne && r.speed > 60) {
+        for (const o of this.racers) {
+          if (o === r || o.destroyed || o.speed < 60) continue;
+          let ds = (o.distance - r.distance) % L;
+          if (ds > L / 2) ds -= L; else if (ds < -L / 2) ds += L;
+          if (ds < 8 || ds > 48) continue;
+          const side = Math.abs(o.lateral - r.lateral);
+          if (side < 5) best = Math.max(best, (1 - ds / 60) * (1 - side / 7));
+        }
+      }
+      r.draft = damp(r.draft, best, best > r.draft ? 2 : 4, dt);
+    }
+  }
+
+  // Frôlement : passer à moins de 2 m d'un pilier ou d'un adversaire sans le toucher refroidit les réacteurs.
+  checkGrazes() {
+    const p = this.player, t = this.track, L = t.length;
+    const s = p.trackS, s0 = this._grazeS ?? s;
+    this._grazeS = s;
+    let ds = s - s0;
+    if (ds < -L / 2) ds += L;
+    if (p.destroyed || p.speed < 90 || ds <= 0 || ds > 60) return;
+    let side = 0;
+    for (const o of t.obstacles) {
+      let d = o.s - s0;
+      if (d < 0) d += L;
+      if (d >= ds) continue;
+      const gap = Math.abs(o.lat - p.lateral) - o.r - 2.7;
+      if (gap > 0 && gap < 2) side = Math.sign(o.lat - p.lateral) || 1;
+    }
+    for (const o of this.racers) {
+      if (o === p || o.destroyed) continue;
+      // un dépassement (dans un sens ou dans l'autre) au ras de l'adversaire
+      const was = o._ahead, now = o.distance > p.distance;
+      o._ahead = now;
+      if (was === undefined || was === now || Math.abs(o.distance - p.distance) > 12) continue;
+      const gap = Math.abs(o.lateral - p.lateral) - 5.4;
+      if (gap > 0 && gap < 2) side = Math.sign(o.lateral - p.lateral) || 1;
+    }
+    if (!side || this.time - this.lastContact < 0.4) return;
+    this.grazes++;
+    p.damage.heat = Math.max(0, p.damage.heat - 12);
+    this.audio.graze(side, p.speed);
+    haptics.play('graze', 0.7, side);
+    this.kick -= side * 0.12;
   }
 
   passArches() {
@@ -442,6 +585,7 @@ export class Race {
             }
           } else if (r.isPlayer) {
             this.audio.lap();
+            haptics.play('lap', 0.6);
             const last = lapIdx === this.laps - 1;
             this.hud.message(last ? 'DERNIER TOUR' : `TOUR ${lapIdx + 1}`, 'Tour : ' + formatTime(lt), 2, last ? 'danger' : '');
             this.cockpitHud.message(last ? 'DERNIER TOUR' : `TOUR ${lapIdx + 1}`, formatTime(lt), 2);
@@ -452,14 +596,8 @@ export class Race {
   }
 
   updatePlaces() {
-    const sorted = this.racers.slice().sort((a, b) => {
-      if (a.finished && b.finished) return a.finishTime - b.finishTime;
-      if (a.finished) return -1;
-      if (b.finished) return 1;
-      return b.distance - a.distance;
-    });
-    sorted.forEach((r, i) => (r.place = i + 1));
-    this.sorted = sorted;
+    this.sorted.sort(byRank);
+    for (let i = 0; i < this.sorted.length; i++) this.sorted[i].place = i + 1;
   }
 
   emitEffects(dt) {
@@ -502,7 +640,12 @@ export class Race {
   }
 
   syncAll(dt) {
-    for (const r of this.racers) r.syncModel(this.time, dt, { levelCockpit: r.isPlayer && this.levelPlayerCockpit });
+    const o = this._sync || (this._sync = {});
+    for (const r of this.racers) {
+      o.levelCockpit = r.isPlayer && this.levelPlayerCockpit;
+      o.vr = r.isPlayer && this.inVR;
+      r.syncModel(this.time, dt, o);
+    }
   }
 
   results() {
