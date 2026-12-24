@@ -85,15 +85,6 @@ function probePoints(env) {
   return out.slice(0, 4);
 }
 
-const _s = new THREE.Vector3();
-// Position du soleil à l'écran (uv 0..1) et visibilité, pour la passe de rayons divins : out.x, out.y, out.z = force 0..1.
-export function sunScreen(camera, out) {
-  _s.copy(G.uSunDir.value).transformDirection(camera.matrixWorldInverse);
-  if (_s.z > -0.02) return out.set(0.5, 0.5, 0);
-  _s.applyMatrix4(camera.projectionMatrix);
-  return out.set(_s.x * 0.5 + 0.5, _s.y * 0.5 + 0.5, Math.max(0, 1 - Math.max(Math.abs(_s.x), Math.abs(_s.y)) / 1.8));
-}
-
 // Appelé à chaque image (camPos : position monde de la caméra).
 export function updateSky(env, camPos, dt) {
   env.sky.position.copy(camPos);
