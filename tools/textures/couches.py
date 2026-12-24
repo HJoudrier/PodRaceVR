@@ -425,7 +425,7 @@ def asphalt():
     alb = rampe(norm01(b + _grain(235) * 0.5, 1, 99), (0, 0x2c2c2d), (1, 0x47464a))
     gran = rampe(pierre, (0, 0x5a5650), (0.5, 0x7d7a75), (0.85, 0x9a9184), (1, 0xb8b2aa))
     alb = melange(alb, gran, expo * 0.75)
-    alb = melange(alb, alb * 0.62, rep)
+    alb = melange(alb, alb * 0.93, rep)
     alb = alb * (1 - 0.7 * fi)[..., None]
     return dict(alb=np.clip(alb, 0, 1), h=h, amp=0.012, taille=2.5, rug=np.clip(0.86 - 0.16 * use * lisse(0.5, 0.9, h) + rep * 0.05, 0, 1))
 

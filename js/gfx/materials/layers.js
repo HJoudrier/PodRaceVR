@@ -18,7 +18,7 @@ export const LAYERS = {
   wood: { i: 13, moy: [0.226, 0.1381, 0.0775], rug: 0.744, h: 0.815, taille: 1.4, amp: 0.016, metal: [0, 0, 0] },
   leaf: { i: 14, moy: [0.1129, 0.2191, 0.0324], rug: 0.559, h: 0.693, taille: 1.6, amp: 0.12, metal: [0, 0, 0] },
   concrete: { i: 15, moy: [0.3173, 0.2953, 0.2572], rug: 0.792, h: 0.856, taille: 4.0, amp: 0.02, metal: [0, 0, 0] },
-  asphalt: { i: 16, moy: [0.0708, 0.0672, 0.0659], rug: 0.832, h: 0.642, taille: 2.5, amp: 0.012, metal: [0, 0, 0] },
+  asphalt: { i: 16, moy: [0.078, 0.0741, 0.0726], rug: 0.832, h: 0.642, taille: 2.5, amp: 0.012, metal: [0, 0, 0] },
   metal: { i: 17, moy: [0.5115, 0.5204, 0.528], rug: 0.341, h: 0.542, taille: 1.0, amp: 0.0022, metal: [1, 0, 0] },
   metalPainted: { i: 18, moy: [0.6282, 0.6222, 0.6024], rug: 0.399, h: 0.791, taille: 1.6, amp: 0.0035, metal: [0, 0.45, 0.25] },
   metalRusty: { i: 19, moy: [0.2618, 0.1475, 0.1137], rug: 0.688, h: 0.48, taille: 1.8, amp: 0.006, metal: [0, 0.5, 0.3] },
