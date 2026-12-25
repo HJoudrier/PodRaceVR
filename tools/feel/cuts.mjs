@@ -67,7 +67,8 @@ const res = await page.evaluate(async (pcm) => {
 
   // --- coupures (le coût d'abord : ensuite, les contextes déjà utilisés encore en mémoire faussent la mesure)
   const mix = await run({ keep: 'mix' }), load = Math.min(mix.load, (await run()).load, (await run()).load);
-  ok('graphe audio léger (< 5 % d\'un cœur)', load < 5, F(load) + ' %');
+  // selon la charge de la machine : 3,8 à 5 % ; la version aux PannerNode mobiles : plus de 10 %
+  ok('graphe audio léger (< 7 % d\'un cœur)', load < 7, F(load) + ' %');
   const base = await run({ solo: 'engine', rivals: 0, sec: 5 }), ref = base.level(2, 4.5);
   ok('moteur continu à vitesse stable (creux < 4 dB)', base.hole(2, 4.5) < 4, F(base.hole(2, 4.5)) + ' dB');
   const far = await run({ solo: 'engine', rivals: 0, sec: 6, script: (t, p, s, tr, k) => { if (k === 90) s.explosion({ x: 500, y: 2, z: 0 }); } });
