@@ -389,13 +389,13 @@
 
 | Technique | Statut | Lot | Remarque |
 |---|---|---|---|
-| Audio spatial | temps réel | [FEEL](FEEL.md) | Adversaires et effets positionnés ; réserve de 5, 3 (tactile) ou 2 voix (lite) |
-| HRTF | temps réel | [FEEL](FEEL.md) | Une voix HRTF le reste ; les adversaires proches sont répartis sur les voix disponibles, sans garantie d'obtenir une voix HRTF |
+| Audio spatial | temps réel | [FEEL](FEEL.md) | Adversaires et effets positionnés : panoramique, distance, derrière plus sourd. Réserve de 5, 3 (tactile) ou 2 voix (lite) |
+| HRTF | non applicable | [FEEL](FEEL.md) | Retiré : chaque source mobile coûtait 1 à 2 % d'un cœur de serveur, de quoi affamer le fil audio d'un téléphone ou d'un casque (son qui se coupe) |
 | Occlusion / obstruction | temps réel | [FEEL](FEEL.md) | Trois points du trajet projetés sur la piste : passe-bas et gain. Ne connaît que parois et tunnels, pas les rochers ni le décor |
 | Zones de réverbération | temps réel | [FEEL](FEEL.md) | Plein air, forêt, canyon, ville, tunnel, glace ; fondu entre deux convolueurs |
 | Réverbération par convolution | précalculé | [FEEL](FEEL.md) | Réponses générées au départ, pas des mesures de lieux réels |
 | Ambisonie | équivalent | [FEEL](FEEL.md) | Deux haut-parleurs virtuels à direction fixe dans le monde. Pas de vrai champ B : WebAudio n'a pas de décodeur et le gain serait inaudible ici |
-| Audio procédural | précalculé | [FEEL](FEEL.md) | Aucun fichier son. Bruitages et granulation rendus une fois, moteurs synthétisés en direct. Pas d'AudioWorklet : les noeuds natifs suffisent et coûtent moins sur mobile |
+| Audio procédural | précalculé | [FEEL](FEEL.md) | Aucun fichier son. Tout est rendu une fois, dans un worker : moteurs en cinq boucles par bande de régime, postcombustion, incendie, raclage, bruitages en plusieurs prises. En course, on ne fait que relire et doser |
 | Musique adaptative | précalculé | [FEEL](FEEL.md) | 7 couches composées par circuit, rendues hors ligne, dosées selon vitesse, place, dernier tour, danger |
 | Mixage dynamique | temps réel | [FEEL](FEEL.md) | 5 bus, atténuation lors des gros sons, limiteur, écrêtage doux, voix à priorité |
 | Détection de la surface des pas | équivalent | [FEEL](FEEL.md) | Surface survolée : souffle du coussin, réceptions et chocs. Table par circuit, joueur seulement |

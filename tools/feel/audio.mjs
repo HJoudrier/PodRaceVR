@@ -1,6 +1,6 @@
 // Mesure du mixage hors ligne : une vraie course (pilote automatique) est jouée dans un OfflineAudioContext,
 // puis on mesure crête, niveau moyen (RMS), valeurs invalides et équilibre gauche / droite, bus par bus.
-// Usage : node tools/feel/audio.mjs [--tracks oumzara,kaldrun] [--sec 14] [--wav DIR]
+// Usage : node tools/feel/audio.mjs [--tracks oumzara,kaldrun] [--sec 14] [--wav DIR] [--basse] (palier « basse » : circuit reconstruit, très long sans carte graphique)
 import fs from 'node:fs';
 import path from 'node:path';
 import { open, arg } from './browser.mjs';
@@ -24,11 +24,10 @@ const run = (o) => page.evaluate(async ({ id, sec, solo, quality, pcm, scene }) 
   race.audio = sys;
   sys.setWorld(P.track, race);
   sys.startRace(race.racers.length - 1);
-  while (sys.pool.queue.length) sys.pool.warm();
   for (let i = 0; i < 400 && !sys.music.layers; i++) await new Promise((r) => setTimeout(r, 25));
   // la musique est rendue avant le début : ses boucles démarrent à t = 0,08 s
   const setup = performance.now() - t0;
-  if (solo) for (const k of ['engine', 'sfx', 'ambience', 'music', 'ui']) if (k !== solo) { sys.mixer.bus[k].disconnect(); }
+  if (solo) for (const k of Object.keys(sys.mixer.bus)) if (k !== solo) { sys.mixer.bus[k].disconnect(); }
   const listener = { pos: p.pos.clone(), fwd: p.forward().clone(), vel: p.vel };
   const dt = 1 / 30, log = [];
   const cpu = { t: 0, n: 0 };
@@ -68,7 +67,7 @@ const run = (o) => page.evaluate(async ({ id, sec, solo, quality, pcm, scene }) 
 }, { sec, solo: null, quality: 'haute', pcm: false, scene: null, ...o });
 
 for (const id of tracks) {
-  const cases = [['mix', {}], ['mix basse', { quality: 'basse' }], ['moteur G abîmé', { scene: 'panne', solo: 'engine' }], ...['engine', 'sfx', 'ambience', 'music'].map((s) => ['seul ' + s, { solo: s }])];
+  const cases = [['mix', {}], ...(process.argv.includes('--basse') ? [['mix basse', { quality: 'basse' }]] : []), ['moteur G abîmé', { scene: 'panne', solo: 'engine' }], ...['engine', 'air', 'sfx', 'ambience', 'music'].map((s) => ['seul ' + s, { solo: s }])];
   for (const [name, o] of cases) {
     const r = await run({ id, ...o, pcm: !!wav && name === 'mix' });
     if (r.pcm) {
