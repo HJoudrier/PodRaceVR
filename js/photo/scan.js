@@ -35,7 +35,7 @@ export const noise = (uv) => texture(noiseTex, uv);
 // pick : [[nom de matière, poids], ...] ; la dernière sert de fond. Renvoie l'indice de couche tiré pour ce pixel.
 export function pickLayer(pick, k = 3) {
   // frontières en taches naturelles (bruit fixé au sol), à peine tramées : beaucoup moins de grain qu'un tirage pur
-  const P = positionWorld, n = noise(P.xz.add(P.y.mul(0.7)).mul(0.041).add(k * 0.17)), r = clamp(smoothstep(0.22, 0.78, n.b.mul(0.6).add(n.r.mul(0.4))).mul(0.9).add(noiseAt(k).mul(0.1)), 0.001, 0.999);
+  const P = positionWorld, n = noise(P.xz.add(P.y.mul(0.7)).mul(0.041).add(k * 0.17)), r = clamp(smoothstep(0.22, 0.78, n.b.mul(0.6).add(n.r.mul(0.4))).mul(0.78).add(noiseAt(k).mul(0.22)), 0.001, 0.999);
   let id = float(LAYER[pick[pick.length - 1][0]]);
   for (let i = pick.length - 2; i >= 0; i--) id = select(r.lessThan(pick[i][1]), float(LAYER[pick[i][0]]), id);
   return id.toVar();
@@ -45,7 +45,7 @@ const UP = vec3(0, 1, 0);
 // Point de surface : { color, normal (monde), ao, rough, height }. id : couche (flottant) ; zoom : agrandit la tuile.
 export function scan({ id, P = positionWorld, N = normalWorldGeometry, zoom = 1, relief = true, bump = 1, flat = false }) {
   const S = params.scale.element(int(id)).mul(zoom).toVar(), D = params.depth.element(int(id)).mul(zoom);
-  const w = pow(abs(N), vec3(5)).toVar(), sum = w.x.add(w.y).add(w.z), r = noiseAt(1).mul(sum);
+  const w = pow(abs(N), vec3(10)).toVar(), sum = w.x.add(w.y).add(w.z), r = noiseAt(1).mul(sum);
   const pl = (flat ? float(1) : select(r.lessThan(w.x), float(0), select(r.lessThan(w.x.add(w.y)), float(1), float(2)))).toVar();
   const isX = pl.lessThan(0.5), isY = pl.lessThan(1.5);
   const proj = (v) => select(isX, vec2(v.z, v.y), select(isY, vec2(v.x, v.z.negate()), vec2(v.x, v.y))).div(S);

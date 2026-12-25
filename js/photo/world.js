@@ -62,7 +62,14 @@ export class World {
     G.uTime.value += dt;
     dynLights.update(camPos, dt);
     this.points.forEach((l, i) => { const on = i < G.uDynCount.value; l.intensity = on ? 1 : 0; if (!on) return; const p = G.uDynPos.value[i], c = G.uDynCol.value[i]; l.position.set(p.x, p.y, p.z); l.distance = p.w; l.color.setRGB(c.x, c.y, c.z); });
-    this.sun.position.copy(camPos).addScaledVector(G.uSunDir.value, 200); this.sun.target.position.copy(camPos); this.sun.target.updateMatrixWorld();
+    this.sun.target.position.copy(camPos); this.jitterSun(null);
     this.env.update(this.camera, dt, 400, covered);
   }
+  // Point du disque solaire (rayon 0,27°, élargi à 0,5° par la poussière) d'où vient la lumière ; null : son centre.
+  jitterSun(p) {
+    const d = _d.copy(G.uSunDir.value);
+    if (p) { _x.set(0, 1, 0).cross(d).normalize(); _y.crossVectors(d, _x); d.addScaledVector(_x, p.x * 0.0087).addScaledVector(_y, p.y * 0.0087).normalize(); }
+    this.sun.position.copy(this.sun.target.position).addScaledVector(d, 200); this.sun.updateMatrixWorld(); this.sun.target.updateMatrixWorld();
+  }
 }
+const _d = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3();

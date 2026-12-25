@@ -70,9 +70,10 @@ function cliff(m, kind) {
   const y = P.y.add(noise(P.xz.mul(1 / 140)).r.mul(9)), band = noise(vec2(y.mul(0.021), 0.37)).g.mul(0.62).add(noise(vec2(y.mul(0.09), 0.71)).b.mul(0.38));
   const run = noise(vec2(P.x.add(P.z).mul(0.06), P.y.mul(0.006))).a, wall = float(1).sub(top);
   const dust = smoothstep(0.25, 0.7, s.normal.y).mul(0.55).mul(wall);
-  let c = s.color.mul(mix(float(1), mix(0.62, 1.5, band), wall)).mul(mix(float(1), mix(1.12, 0.66, smoothstep(0.52, 0.86, run)), wall));
+  const ochre = mix(s.color, vec3(lum(s.color)).mul(vec3(1.5, 0.93, 0.6)), 0.55);
+  let c = ochre.mul(mix(float(1), mix(0.62, 1.5, band), wall)).mul(mix(float(1), mix(1.12, 0.66, smoothstep(0.52, 0.86, run)), wall));
   c = mix(c, vec3(0.42, 0.235, 0.12), dust.add(smoothstep(6, -1, P.y.sub(big.r.mul(4))).mul(wall).mul(0.18)));
-  return apply(m, s, c.mul(1.35), s.rough.mul(mix(0.92, 1.05, dust)));
+  return apply(m, s, c.mul(1.75), s.rough.mul(mix(0.92, 1.05, dust)));
 }
 
 // Maçonnerie et métal : la teinte du jeu est conservée, l'usure, les coulures et la poussière viennent des scans.
@@ -94,12 +95,12 @@ function road(m, map) {
   const u = uv(), mark = texture(map, u), e = min(u.x, float(1).sub(u.x)), wob = mid.r.sub(0.5).mul(0.05);
   const x = u.x.add(wob), rut = clamp(smoothstep(0.1, 0.02, abs(x.sub(0.32))).add(smoothstep(0.1, 0.02, abs(x.sub(0.68)))), 0, 1);
   const kerb = smoothstep(0.046, 0.041, e), side = smoothstep(0.2, 0.06, e.add(wob));
-  const id = pickLayer([['gravier', max(side.mul(0.55), smoothstep(0.62, 0.8, mid.g).mul(0.45)).mul(float(1).sub(rut))], ['terre', max(rut.mul(0.7), side.mul(0.55))], ['sable', 1]]);
+  const id = pickLayer([['gravier', max(side.mul(0.6), smoothstep(0.6, 0.8, mid.g).mul(0.5)).mul(float(1).sub(rut.mul(0.6)))], ['sable', 1]]);
   const s = scan({ id, bump: mix(float(1), float(0.55), rut) }), r = ripples(float(1).sub(rut).mul(0.5).mul(smoothstep(0.4, 0.65, big.g)), s.dist);
   s.normal = normalize(s.normal.add(r.slope));
   // stries longues laissées par le souffle des glisseurs
   const streak = noise(vec2(u.x.mul(5), u.y.mul(0.07))).b.mul(0.6).add(noise(vec2(u.x.mul(19), u.y.mul(0.05))).r.mul(0.4));
-  let c = tinted(s, id, vec3(0.30, 0.175, 0.098), 0.6).mul(mix(0.84, 1.18, big.a.mul(0.5).add(streak.mul(0.5)))).mul(mix(float(1), float(0.72), rut.mul(0.8))).mul(r.hollow.add(1)).mul(1.2);
+  let c = tinted(s, id, vec3(0.30, 0.19, 0.115), 0.7).mul(mix(0.84, 1.18, big.a.mul(0.5).add(streak.mul(0.5)))).mul(mix(float(1), float(0.72), rut.mul(0.8))).mul(r.hollow.add(1)).mul(1.2);
   // bordures : peinture écaillée sur béton
   const worn = smoothstep(0.35, 0.75, s.height.mul(0.55).add(mid.b.mul(0.55))), paint = mark.rgb.mul(0.62).mul(mix(0.75, 1.1, s.height));
   const kk = kerb.mul(mix(float(1), float(0.22), worn));

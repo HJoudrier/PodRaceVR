@@ -12,10 +12,13 @@ import { buildPod, animatePod, EYE } from '../podModel.js';
 import { formatTime, clamp, damp } from '../util.js';
 import { updateRaceCamera } from '../camera.js';
 import { T, setTier } from '../gfx/tier.js';
+import { G } from '../gfx/shared.js';
+import { bake, makeSH4 } from '../gfx/bake.js';
 import { loadSurfaces, assetsReady, failures } from './assets.js';
 import { buildPost } from './post.js';
 import { World } from './world.js';
 import { finishSky } from './sky.js';
+import { PhotoUI } from './photoui.js';
 import { TIERS } from './tiers.js';
 
 const $ = (id) => document.getElementById(id), params = new URLSearchParams(location.search);
@@ -127,11 +130,12 @@ export async function start(renderer, gpuErrors) {
     lens(dt);
   }
   // Objectif : ouverture de l'œil, flou de vitesse, mise au point
-  const vp = new THREE.Vector3();
+  const vp = new THREE.Vector3(), probe = makeSH4(), lumSun = () => (G.uSunColor.value.r + G.uSunColor.value.g + G.uSunColor.value.b) / 3 * Math.max(0.1, G.uSunDir.value.y), eRef = () => { const s = G.uSkySH.value[0]; return (s.x + s.y + s.z) * 0.295 + lumSun(); };
   function lens(dt) {
-    const U = post.u; let open = 1;
-    if (race && race.playerCovered) open = 2.6; else if (race) open = 1 + 0.35 * clamp(((world.track.wallH[race.player.hint] || 0) - 12) / 25, 0, 1);
-    adapt = damp(adapt, open, 1.4, dt); U.exposure.value = adapt * (+params.get('ev') || 1.05);
+    const U = post.u;
+    // l'œil s'ouvre d'après la lumière reçue au point de vue (sondes précalculées) : fond de canyon, tunnel, plein soleil
+    const sun = bake.probe(v.x, v.y, v.z, probe), E = (probe[0].x + probe[0].y + probe[0].z) * 0.295 + lumSun() * (0.25 + 0.75 * sun), open = clamp((eRef() / Math.max(E, 1e-3)) ** 0.62, 0.8, 3.4);
+    adapt = dt ? damp(adapt, open, 1.4, dt) : open; U.exposure.value = adapt * (+params.get('ev') || 1.05);
     const s = vignette.material.uniforms; U.flash.value.set(s.uColor.value.r, s.uColor.value.g, s.uColor.value.b, s.uColor.value.r > 0.3 ? s.uStrength.value : 0);
     U.blur.value = 0; U.aperture.value = 0;
     if (race && mode !== 'results' && !debugCam) {
@@ -142,7 +146,7 @@ export async function start(renderer, gpuErrors) {
     } else if (!debugCam && (showroom || race)) { const o = showroom ? showroom.pod.root : race.player.model.root; U.focus.value = v.distanceTo(o.position); U.aperture.value = 9; }
   }
   const clock = new THREE.Clock();
-  function loop() { try { step(Math.min(clock.getDelta(), 0.05)); post.render(); } catch (e) { showError(e); renderer.setAnimationLoop(null); } }
+  function loop() { try { const dt = Math.min(clock.getDelta(), 0.05); if (mode === 'photo') photo.update(dt); else { step(dt); post.render(); } } catch (e) { showError(e); renderer.setAnimationLoop(null); } }
 
   // ---------------------------------------------------------------- démarrage
   $('loading-text').textContent = 'Mode photoréaliste'; resize();
@@ -157,13 +161,16 @@ export async function start(renderer, gpuErrors) {
   $('btn-resume').onclick = resume; $('btn-restart').onclick = $('btn-again').onclick = () => { audio.init(); beginRace(); }; $('btn-quit').onclick = $('btn-menu').onclick = goMenu;
   window.addEventListener('resize', resize);
   post = buildPost(renderer, scene, camera, tier);
+  const photo = new PhotoUI(renderer, post, camera, world, () => { mode = 'paused'; hud.show(true); $('pause').classList.remove('hidden'); });
+  const openPhoto = () => { if (mode !== 'paused') return; $('pause').classList.add('hidden'); hud.show(false); post.u.blur.value = post.u.flash.value.w = 0; photo.subjects = race.racers.map((r) => r.model.root); mode = 'photo'; photo.open(scene); };
+  const btn = document.createElement('button'); btn.id = 'btn-photo'; btn.className = 'big alt'; btn.textContent = 'Mode photo'; btn.onclick = openPhoto; $('btn-restart').after(btn);
   goMenu(); step(0);
   await progress(0.85, 'Compilation des shaders'); post.render();
   await progress(1, 'Prêt'); $('loading').classList.add('hidden');
   if (!params.has('manuel')) renderer.setAnimationLoop(loop);
 
   window.__photo = {
-    ready: true, errors, gpuErrors, failures, renderer, scene, camera, world, post, settings, tier, step, beginRace, goMenu, get race() { return race; }, get mode() { return mode; },
+    ready: true, errors, gpuErrors, failures, renderer, scene, camera, world, post, settings, tier, step, beginRace, goMenu, pause, resume, photo, openPhoto, get race() { return race; }, get mode() { return mode; },
     setCamera(c) { if (c && c.s !== undefined) { const p = world.track.sample(c.s, c.lat || 0); c = { x: p.x, y: p.y + (c.h ?? 5), z: p.z, yaw: Math.atan2(-p.tx, -p.tz) + (c.turn || 0), pitch: c.pitch ?? -0.05, fov: c.fov }; } debugCam = c; if (!c && race) applyCamera(true); },
     // course simulée sans image (essais)
     sim(sec, cruise = 400) { const base = { throttle: 1, brake: 0, steer: 0, boost: false, repair: false, cycle: false, camera: false, pause: false, reset: false }; for (let t = 0; t < sec; t += 1 / 60) { race.update(1 / 60, { ...base, ...race.player.autopilotInput(world.track, cruise, race) }); if (race.state === 'finished') break; } },

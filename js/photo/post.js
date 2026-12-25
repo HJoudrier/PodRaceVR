@@ -2,7 +2,7 @@
 // lissage temporel -> profondeur de champ -> flou de vitesse -> halo -> exposition, courbe AgX, étalonnage, grain, vignette.
 import * as THREE from 'three';
 import { RenderPipeline, BlendMode, MaterialBlending } from 'three/webgpu';
-import { Fn, pass, sample, float, vec2, vec3, vec4, uniform, uv, screenCoordinate, mix, min, pow, dot, normalize, smoothstep, length, clamp, renderOutput, interleavedGradientNoise, Loop, convertToTexture, saturate, getViewPosition, saturation } from 'three/tsl';
+import { Fn, pass, sample, texture, float, vec2, vec3, vec4, uniform, uv, screenCoordinate, mix, min, pow, dot, normalize, smoothstep, length, clamp, renderOutput, interleavedGradientNoise, Loop, convertToTexture, saturate, getViewPosition, saturation } from 'three/tsl';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
@@ -12,6 +12,7 @@ import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
 import { sceneMRT, decodeNormal } from './light.js';
 import { uFrame, lum } from './scan.js';
 
+const blankTex = new THREE.DataTexture(new Uint8Array(4), 1, 1); blankTex.needsUpdate = true;
 // tier : { gi, slices, steps, ssr, dof, scale }
 export function buildPost(renderer, scene, camera, tier) {
   const u = { exposure: uniform(1), blur: uniform(0), center: uniform(new THREE.Vector2(0.5, 0.5)), mask: uniform(new THREE.Vector2(0.1, 0.45)), focus: uniform(20), aperture: uniform(0), vignette: uniform(0.35), flash: uniform(new THREE.Vector4(0, 0, 0, 0)), warm: uniform(new THREE.Vector3(1, 1, 1)) };
@@ -40,6 +41,7 @@ export function buildPost(renderer, scene, camera, tier) {
     c = mix(c, s.rgb.mul(min(F, vec3(1))).add(c.mul(float(1).sub(metal))), s.a.mul(smoothstep(0.55, 0.12, rough)));
     debug.ssr = vec4(s.rgb, 1);
   }
+  const raw = vec4(min(c, vec3(300)), 1);
   let img = traa(convertToTexture(vec4(c, 1)), depth, vel, camera);
   const dist = sp.getViewZNode();
   if (tier.dof) img = dof(img, dist, u.focus, u.aperture, 2.2);
@@ -50,28 +52,37 @@ export function buildPost(renderer, scene, camera, tier) {
     Loop(9, ({ i }) => { o.addAssign(tex.sample(q.add(d.mul(k).mul(float(i).add(j).div(9)))).rgb); });
     return vec4(o.div(9), 1);
   })();
-  const sharp = tier.sharpen ? sharpen(convertToTexture(blurred), 0.55) : convertToTexture(blurred), halo = bloom(sharp, 0.16, 0.72, 1.6);
-  const final = Fn(() => {
-    const q = uv(), r = length(q.sub(0.5).mul(vec2(1.25, 1)));
-    const x = sharp.rgb.add(halo.rgb).mul(u.exposure).mul(u.warm).toVar();
-    x.mulAssign(float(1).sub(smoothstep(0.35, 0.95, r).mul(u.vignette)));                       // vignettage optique, avant la courbe
-    x.assign(mix(x, u.flash.rgb, u.flash.w.mul(smoothstep(0.3, 0.85, r))));
-    return vec4(x, 1);
-  })();
-  const pipe = new RenderPipeline(renderer); pipe.outputColorTransform = false;
-  const graded = Fn(() => {
-    const o = renderOutput(final, THREE.AgXToneMapping, THREE.SRGBColorSpace).toVar();
-    // AgX livre une image douce : contraste en S autour du gris moyen, puis saturation
-    const x = clamp(o.rgb, 0, 1).toVar(); x.assign(mix(x, x.mul(x).mul(float(3).sub(x.mul(2))), 0.42)); x.assign(saturation(x, 1.16));
-    const n = interleavedGradientNoise(screenCoordinate.xy.add(uFrame.mul(3.7))).sub(0.5);
-    return vec4(x.add(n.mul(0.018).mul(float(1).sub(lum(x).mul(0.6)))), 1);
-  })();
-  pipe.outputNode = graded;
+  // finition commune au jeu et au mode photo
+  const finish = (sharp) => {
+    const halo = bloom(sharp, 0.16, 0.72, 1.6);
+    const lens = Fn(() => {
+      const r = length(uv().sub(0.5).mul(vec2(1.25, 1))), x = sharp.rgb.add(halo.rgb).mul(u.exposure).mul(u.warm).toVar();
+      x.mulAssign(float(1).sub(smoothstep(0.35, 0.95, r).mul(u.vignette)));                     // vignettage optique, avant la courbe
+      x.assign(mix(x, u.flash.rgb, u.flash.w.mul(smoothstep(0.3, 0.85, r))));
+      return vec4(x, 1);
+    })();
+    return Fn(() => {
+      const x = clamp(renderOutput(lens, THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb, 0, 1).toVar();
+      // AgX livre une image douce : contraste en S autour du gris moyen, puis saturation
+      x.assign(mix(x, x.mul(x).mul(float(3).sub(x.mul(2))), 0.42)); x.assign(saturation(x, 1.16));
+      const n = interleavedGradientNoise(screenCoordinate.xy.add(uFrame.mul(3.7))).sub(0.5);
+      return vec4(x.add(n.mul(0.018).mul(float(1).sub(lum(x).mul(0.6)))), 1);
+    })();
+  };
+  const pipeline = (node) => { const p = new RenderPipeline(renderer); p.outputColorTransform = false; p.outputNode = node; return p; };
+  const graded = finish(tier.sharpen ? sharpen(convertToTexture(blurred), 0.55) : convertToTexture(blurred)), pipe = pipeline(graded);
+  let photo = null;
   let frame = 0;
   return {
     u, debug, pass: sp,
     show(k) { pipe.outputNode = k ? (k === 'col' || k === 'gi' || k === 'ssr' ? renderOutput(debug[k], THREE.AgXToneMapping, THREE.SRGBColorSpace) : debug[k]) : graded; pipe.needsUpdate = true; },
     render() { uFrame.value = (frame = (frame + 1) % 64); pipe.render(); },
-    dispose() { pipe.dispose(); sp.dispose(); },
+    // mode photo : lumière brute d'un échantillon, puis finition de la moyenne
+    renderRaw(i) {
+      if (!photo) { const t = texture(blankTex); photo = { raw: pipeline(raw), t, end: pipeline(finish(t)) }; }
+      uFrame.value = i % 1024; photo.raw.render();
+    },
+    renderFinal(t) { photo.t.value = t; photo.end.render(); },
+    dispose() { if (photo) { photo.raw.dispose(); photo.end.dispose(); } pipe.dispose(); sp.dispose(); },
   };
 }
