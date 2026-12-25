@@ -2,7 +2,7 @@
 // lissage temporel -> profondeur de champ -> flou de vitesse -> halo -> exposition, courbe AgX, étalonnage, grain, vignette.
 import * as THREE from 'three';
 import { RenderPipeline, BlendMode, MaterialBlending } from 'three/webgpu';
-import { Fn, pass, sample, texture, float, vec2, vec3, vec4, uniform, uv, screenCoordinate, mix, min, pow, dot, normalize, smoothstep, length, clamp, renderOutput, interleavedGradientNoise, Loop, convertToTexture, saturate, getViewPosition, saturation } from 'three/tsl';
+import { Fn, pass, sample, texture, float, vec2, vec3, vec4, uniform, uv, screenCoordinate, screenSize, mix, min, pow, dot, normalize, smoothstep, length, clamp, renderOutput, interleavedGradientNoise, Loop, convertToTexture, saturate, getViewPosition, saturation } from 'three/tsl';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
@@ -28,10 +28,20 @@ export function buildPost(renderer, scene, camera, tier) {
   if (tier.gi) {
     const g = ssgi(col, depth, normal, camera);
     g.sliceCount.value = tier.slices; g.stepCount.value = tier.steps; g.giIntensity.value = 1.6; g.aoIntensity.value = 1.25; g.radius.value = 7; g.thickness.value = 1.4; g.expFactor.value = 1.8;
-    const ao = g.getAONode ? g.getAONode() : g.a, gi = g.getGINode ? g.getGINode() : g.rgb;
+const aoT = g.getAONode ? g.getAONode() : null, giT = g.getGINode ? g.getGINode() : g;
+    // le bruit du tirage se compense sur 3 x 3 pixels voisins : on les moyenne quand ils sont sur la même surface (profondeur et normale)
+    const soft = convertToTexture(Fn(() => {
+      const q = uv(), px = vec2(1).div(screenSize), far = float(1).sub(depth.sample(q).r).max(1e-7), n0 = normal.sample(q).rgb, sum = vec4(0).toVar(), W = float(0).toVar();
+      for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
+        const p = q.add(px.mul(vec2(x, y))), t = giT.sample(p), same = smoothstep(0.08, 0.02, float(1).sub(depth.sample(p).r).div(far).sub(1).abs()), w = same.mul(smoothstep(0.6, 0.95, dot(normal.sample(p).rgb, n0))).add(1e-4);
+        sum.addAssign(vec4(t.rgb, aoT ? aoT.sample(p).r : t.a).mul(w)); W.addAssign(w);
+      }
+      return sum.div(W);
+    })());
+    const ao = soft.a, gi = soft;
     // l'occlusion n'assombrit que la part indirecte ; le rebond apporte ce que la base précalculée, plus large, ne voit pas
-    c = c.mul(float(1).sub(alb.a.mul(float(1).sub(ao.r)))).add(alb.rgb.mul(gi.rgb));
-    debug.ao = vec4(vec3(ao.r), 1); debug.gi = vec4(gi.rgb, 1);
+    c = c.mul(float(1).sub(alb.a.mul(float(1).sub(ao)))).add(alb.rgb.mul(gi.rgb));
+    debug.ao = vec4(vec3(ao), 1); debug.gi = vec4(gi.rgb, 1);
   }
   if (tier.ssr) {
     const hit = convertToTexture(vec4(c, 1)), rough = nrm.z, metal = nrm.w;

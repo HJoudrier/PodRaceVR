@@ -10,7 +10,8 @@ import { loadModel } from './assets.js';
 import { noise, scan, lum, LAYER } from './scan.js';
 import { uTime, uWind } from './material.js';
 
-const CELL = 96;
+// Resserre les deux premiers niveaux de détail : chaque triangle est dessiné jusqu'à cinq fois (image et quatre cascades d'ombre)
+const NEAR = [0.3, 0.45];
 // foot, core : une falaise scannée est une coquille ouverte à l'arrière ; trois coquilles de rayon foot, reculées de core, forment une butte fermée
 // n : nombre ; scale ; band : distance au bord de la piste (m) ; sink : part enfoncée ; slope : pente maximale ; wall : posé contre la paroi
 const KINDS = [
@@ -138,7 +139,7 @@ class Field {
       // hors champ : gardé s'il peut projeter une ombre visible
       _sp.center.set(P[o], P[o + 1], P[o + 2]); _sp.radius = r;
       if (D > r * 3 + 30 && !_f.intersectsSphere(_sp)) continue;
-      const l = D < d[0] * sc ? 0 : D < d[1] * sc ? 1 : 2, L = this.lods[l], k = n[l]++;
+      const l = D < d[0] * sc * NEAR[0] ? 0 : D < d[1] * sc * NEAR[1] ? 1 : 2, L = this.lods[l], k = n[l]++;
       L.m.instanceMatrix.array.set(this.mat.subarray(16 * i, 16 * i + 16), 16 * k); L.gi.array.set(this.gi.subarray(o, o + 4), 4 * k); L.va.array.set(this.va.subarray(2 * i, 2 * i + 2), 2 * k);
     }
     this.lods.forEach((L, l) => { L.m.count = n[l]; L.m.visible = n[l] > 0; if (n[l]) L.m.instanceMatrix.needsUpdate = L.gi.needsUpdate = L.va.needsUpdate = true; });
