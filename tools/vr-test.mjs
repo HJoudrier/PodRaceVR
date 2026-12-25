@@ -1,6 +1,7 @@
 // Essai de la VR sans casque : faux WebXR, puis vérifie que les deux yeux reçoivent bien l'image et que rien ne part dans la page.
 //   node tools/vr-test.mjs            palier vr (casque autonome)
 //   node tools/vr-test.mjs haute      casque relié à un ordinateur
+//   node tools/vr-test.mjs vr carriere  course de carrière en VR : circuit préparé, course, bilan réglé une fois, retour au garage
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
 const pw = (() => { for (const d of [import.meta.url, '/opt/node22/lib/node_modules/']) try { return createRequire(d)('playwright'); } catch (e) { /* suivant */ } throw new Error('Playwright introuvable'); })();
 const ROOT = path.resolve(import.meta.dirname, '..'), tier = process.argv[2] || 'vr';
@@ -36,6 +37,7 @@ const srv = http.createServer((q, r) => {
   r.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(r);
 });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+const career = process.argv.includes('carriere');
 const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 480, height: 270 } }), errors = [];
 page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
@@ -58,6 +60,26 @@ const r = await page.evaluate(() => {
   for (let i = 0; i < 640 * 320; i++) eye[(i % 640) < 320 ? 0 : 1] += (p[i * 4] + p[i * 4 + 1] + p[i * 4 + 2]) / 3 / (320 * 320);
   return { palier: __pod.T.name, dessins: __draws, yeux: eye.map((v) => Math.round(v)) };
 });
+if (career) {
+  // deuxième partie : la carrière, casque déjà détecté
+  const c = await page.evaluate(async () => {
+    const wait = async (f, ms = 90000) => { const end = performance.now() + ms; while (!f()) { if (performance.now() > end) throw new Error('attente : ' + f); await new Promise((r) => setTimeout(r, 100)); } };
+    const P = __pod, key = (k) => document.querySelector(`#career [data-k="${k}"]`), out = {}, xr = () => P.renderer.xr.isPresenting;
+    P.goMenu(); await wait(() => P.mode === 'menu' && !xr());
+    document.querySelector('#menu [data-mode=carriere]').click(); key('create').click();
+    key('race-ruxhal').click(); out.avant = key('go-vr').textContent; key('go-vr').click();
+    await wait(() => P.track.def.id === 'ruxhal' && !document.getElementById('loading').offsetParent && key('go-vr') && !key('go-vr').disabled);
+    out.apres = key('go-vr').textContent; key('go-vr').click();
+    await wait(() => P.mode === 'race' && xr()); out.casque = !!P.race.career;
+    P.sim(400, 'auto', 600); await wait(() => P.mode === 'results');
+    const s = P.career.state; out.courses = s.stats.races; out.credits = s.credits;
+    P.renderer.xr.getSession().end(); await wait(() => P.mode === 'menu' && !xr());
+    out.garage = !document.getElementById('career').classList.contains('hidden'); out.fin = s.stats.races; out.creditsFin = s.credits;
+    return out;
+  });
+  r.carriere = c;
+  if (!(c.casque && c.garage && c.courses === 1 && c.fin === 1 && c.credits > 500 && c.creditsFin === c.credits)) errors.push('carrière en VR');
+}
 await browser.close(); srv.close();
 const ok = r.dessins.casque > 0 && r.dessins.page === 0 && r.yeux.every((v) => v > 10) && !errors.length;
 console.log(ok ? 'ok ' : 'ECHEC', JSON.stringify(r), errors.slice(0, 5).join(' | '));

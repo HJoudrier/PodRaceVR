@@ -68,6 +68,8 @@ export function spatialPlayer(r, dt, input, track, ctx) {
   const push = 1 + 0.2 * Math.min(1, r.padT * 2) + 0.18 * Math.max(0, -track.Ty[i]);
   const d = r.drive(dt, input, r.vF, r.vR, track.curv[i], push);
   r.psi = wrapAngle(r.psi + d.turn);
+  // en vol, une avarie ne freine pas : l'élan reste (seul le frein le casse)
+  if (r.flight && !(input.brake > 0)) d.vF = Math.max(d.vF, r.vF - 3 * dt);
   r.vF = d.vF + dive * dt; r.vR = d.vR;
   let c = Math.cos(r.psi), sn = Math.sin(r.psi);
   // la pesanteur attire vers le bas du tube ; à pleine vitesse, elle ne se sent presque plus
@@ -102,7 +104,7 @@ export function spatialPlayer(r, dt, input, track, ctx) {
       r.lateral -= sg * over;
       vl = (-r.vF * sn + r.vR * c) * sg;
       if (vl > 0) {
-        const loss = 1 - clamp(vl / 120, 0.02, 0.45), nl = -0.35 * vl * sg, vs2 = r.vF * c + r.vR * sn;
+        const loss = 1 - clamp(vl / 120, 0.02, r.flight ? 0.05 : 0.45), nl = -0.35 * vl * sg, vs2 = r.vF * c + r.vR * sn;
         const ahead = Math.abs(r.psi) < Math.PI / 2 ? 0 : Math.PI;
         r.psi += wrapAngle(ahead - r.psi) * clamp(vl / 80, 0.05, 0.4);
         const c2 = Math.cos(r.psi), s2 = Math.sin(r.psi);
@@ -210,7 +212,8 @@ function obstacles(r, track, ctx, ds, w) {
         if (r.hitCooldown <= 0) {
           const face = clamp((lim - Math.abs(dl)) / 3, 0.25, 1);
           ctx.onImpact(r, Math.min(46, v * 0.3 * face + 4), -sg, 'obstacle', null, null);
-          if (player) { r.vF *= 1 - 0.55 * face; r.vR += sg * 10; } else r.speed *= 1 - 0.55 * face;
+          if (player) { r.vF *= 1 - (r.flight ? 0.16 : 0.55) * face; r.vR += sg * 10; } // en vol, un débris gêne sans condamner à la chute
+          else r.speed *= 1 - 0.55 * face;
           r.hitCooldown = 0.5;
         }
         break;

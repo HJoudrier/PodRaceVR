@@ -4,6 +4,7 @@ import { physicsFromStats } from './config.js';
 import { DamageSystem } from './damage.js';
 import { buildPod, animatePod, ENGINE_Z, COCKPIT_Z } from './podModel.js';
 import { clamp, lerp, damp, wrapAngle } from './util.js';
+import { rivalLine } from './career/duel.js';
 import { spring, springTo, springReset } from './feel/curves.js';
 import { placeSpatial, spatialPlayer, spatialAI, spatialAutopilot } from './spatial/drive.js';
 
@@ -22,13 +23,16 @@ export const FRONT_R = 2.7;
 export const REAR_R = 1.3;
 
 export class Racer {
-  constructor({ name, pod, stats, isPlayer, settings, aiSkill = 1 }) {
+  // Carrière : id du pilote, rival = { grudges, ram, block } (IA), build = { phys, zones, cooling } (glisseur de l'atelier)
+  constructor({ name, pod, stats, isPlayer, settings, aiSkill = 1, id = null, rival = null, build = null }) {
     this.name = name;
+    this.id = id;
+    this.rival = rival;
     this.podDef = pod;
     this.stats = stats;
     this.isPlayer = isPlayer;
-    this.phys = physicsFromStats(stats);
-    this.damage = new DamageSystem(this.phys.armor, settings.breakdownRate);
+    this.phys = build ? build.phys : physicsFromStats(stats);
+    this.damage = new DamageSystem(this.phys.armor, settings.breakdownRate, build || {});
     this.model = buildPod(pod.look, { player: isPlayer });
     this.aiSkill = aiSkill;
 
@@ -39,6 +43,7 @@ export class Racer {
     this.bank = 0;
     this.throttle = 0; this.brake = 0; this.steer = 0; this.boost = false;
     this.leverL = 0; this.leverR = 0;
+    this.nose = 0;             // braquage réellement obtenu, en retard sur la commande quand le glisseur est lourd
 
     // repère piste
     this.hint = -1;
@@ -169,7 +174,7 @@ export class Racer {
     let a = 0;
     if (throttle > 0 && vF >= -1) a += acc * throttle * Math.max(0, 1 - (vF / vmax) * (vF / vmax));
     if (vF > vmax) a -= (vF - vmax) * 1.2;
-    a -= 0.06 * vF * (1 - throttle);              // traînée
+    a -= 0.06 * vF * (1 - throttle) * (ph.coast ?? 1); // traînée
     if (this.offTrack) a -= 0.25 * vF;            // sable
     if (input.brake > 0) {
       if (vF > 1) a -= ph.brake * input.brake;
@@ -180,7 +185,8 @@ export class Racer {
 
     // direction
     const sp = Math.abs(vF);
-    const steerIn = clamp(input.steer * f.steer + f.steerBias + f.imbalance * 0.3, -1.4, 1.4);
+    this.nose = ph.steerLag > 0 ? damp(this.nose, input.steer, 1 / ph.steerLag, dt) : input.steer;
+    const steerIn = clamp(this.nose * f.steer + f.steerBias + f.imbalance * 0.3, -1.4, 1.4);
     let yawRate = ph.turnRate * steerIn * clamp(sp / 25, 0, 1) * (1 - 0.32 * clamp(sp / 230, 0, 1));
     if (this.airborne) {
       yawRate *= 0.35; // peu de contrôle en l'air...
@@ -226,12 +232,15 @@ export class Racer {
     if (q.hard) { hardLimit = e + 0.4; wall = true; }
     else { hardLimit = e + 72; wall = false; }
 
+    let moved = 0;
     for (let k = 0; k < 3; k++) {
       const lat = k === 0 ? latF : k === 1 ? latR : q.lateral;
       const r = k === 0 ? FRONT_R : k === 1 ? REAR_R : 2.2;
-      const over = Math.abs(lat) + r - hardLimit;
+      let over = Math.abs(lat) + r - hardLimit;
       if (over > 0) {
         const sgn = Math.sign(lat);
+        // très loin dehors (entrée d'un canyon en venant du désert) : ne pas ramener trois fois, sinon il repart de l'autre côté à l'infini
+        if (over > 8) { over = Math.max(0, over - moved); moved += over; }
         this.pos.x -= q.rx * sgn * over;
         this.pos.z -= q.rz * sgn * over;
         const vn = (this.vel.x * q.rx + this.vel.z * q.rz) * sgn;
@@ -414,6 +423,7 @@ export class Racer {
         }
       }
     }
+    if (this.rival && race && race.career) target = rivalLine(this, race, target, lim);
     // piliers d'arches et rochers (prioritaires sur tout le reste) : on choisit la trajectoire libre
     // la plus proche de la trajectoire souhaitée, en tenant compte de tous les obstacles à venir
     const obsIn = this._obsIn || (this._obsIn = []);

@@ -81,7 +81,7 @@ export function drawTrackPreview(canvas, pv) {
   ctx.beginPath(); ctx.arc(X(s0), Y(s0), Math.max(3, W / 45), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 }
 
-function trackTags(pv) {
+export function trackTags(pv) {
   const th = pv.theme, def = pv.def;
   const tags = [`${(pv.length / 1000).toFixed(1).replace('.', ',')} km`];
   let canyons = 0;

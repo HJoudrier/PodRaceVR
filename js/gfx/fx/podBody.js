@@ -22,7 +22,7 @@ export const noseZ = (look) => BODY[look.cockpit].z0;
 
 // B = os : { cab, rudder, leverL, leverR, needle0, needle1 }
 export function buildNacelle(K, look, B, d, P, interior) {
-  const C = BODY[look.cockpit], W = C.w, S = [10, 12, 18, 40][d], zA = -0.62, zB = 1.32;
+  const mod = look.mods || {}, bare = mod.cockpit < 0, C = BODY[look.cockpit], W = C.w, S = [10, 12, 18, 40][d], zA = -0.62, zB = 1.32;
   K.on(B.cab);
   // --- nez : viroles à joints creux, nez rapporté d'une autre couleur
   const ring = (z0, z1, m, off = 0, band = 'hull') => {
@@ -108,6 +108,7 @@ export function buildNacelle(K, look, B, d, P, interior) {
     for (const s of [-1, 1]) K.tube([[s * hw * 0.62, 0.97, 1.26], [s * hw * 0.5, 0.5, 1.72]], 0.026, 6);
   }
   const cap = look.cockpit === 'capsule';
+  if (!bare) {
   K.push().move(0, cap ? 0.42 : 0.5, 1.28).mat(...P.paint2);
   if (cap || look.cockpit === 'wedge') {
     const F = { root: 0.75, tip: 0.34, span: 0.72, sweep: 0.42, thick: 0.08, n: d > 1 ? 4 : 1 };
@@ -124,8 +125,9 @@ export function buildNacelle(K, look, B, d, P, interior) {
     }
   }
   K.on(B.cab).pop();
-  // nacelles latérales : filtres et prises d'air
-  if (d) for (const s of [-1, 1]) {
+  }
+  // nacelles latérales : filtres et prises d'air (déposées sur un cockpit allégé)
+  if (d && !bare) for (const s of [-1, 1]) {
     K.push().move(s * (W + 0.1), -0.2, 0.42).mat(...P.dark);
     K.lathe([[0.16, -0.62], [0.2, -0.56], [0.205, 0.3], [0.15, 0.62]], [0, 8, 12, 24][d], { band: 'metal', wear: [1, 0.4, 0, 0] });
     K.mat(0x070708, 0.9).disc(0.16, -0.6, 12, { back: true, band: 'plain' });
@@ -138,9 +140,41 @@ export function buildNacelle(K, look, B, d, P, interior) {
   K.mat(0x9fd8ff, 0.4, 0, 0.12);
   for (const z of d ? [-1.9, 0.35] : [0.35]) K.push().move(0, z < -1 ? -0.47 : -C.bot + 0.02, z).rot(PI / 2, 0, 0).disc(z < -1 ? 0.2 : 0.42, 0.012, [6, 10, 16, 24][d], { band: 'plain' }).mat(...P.dark).lathe([[z < -1 ? 0.2 : 0.42, 0.012], [z < -1 ? 0.24 : 0.47, 0.03], [z < -1 ? 0.27 : 0.5, -0.03]], [6, 10, 16, 24][d], { band: 'brushed' }).mat(0x9fd8ff, 0.4, 0, 0.12).pop();
 
+  if (mod.cockpit > 0) cage(K, d, P, W);
+  if (mod.hull) hullKit(K, C, d, P, W, mod.hull);
   if (d) seat(K, d, P);
   if (interior) dash(K, look, B, d, P, W);
   else if (d) { K.mat(...P.dark).push().move(0, 0.36, -0.42).box(W * 1.3, 0.34, 0.3, 0.05, 'metal').pop(); }
+}
+
+// Cockpit renforcé : longerons de l'arceau au tableau de bord et plaques boulonnées sur les flancs.
+function cage(K, d, P, W) {
+  for (const s of [-1, 1]) {
+    K.mat(...P.steel).tube(curve([[s * W * 0.5, 0.98, 1.26], [s * W * 0.92, 0.84, 0.9], [s * W * 1.02, 0.66, 0.2], [s * W * 0.95, RIM + 0.02, -0.55]], [2, 5, 8, 18][d]), 0.042, [4, 5, 6, 12][d]);
+    for (const z of [-0.12, 0.62]) K.mat(...P.paint2).push().move(s * (W * 1.0 + 0.04), 0.2, z).box(0.09, 0.42, 0.66, d ? 0.03 : 0, 'hull').pop();
+    if (d > 1) for (const z of [-0.4, 0.16, 0.36, 0.9]) for (const y of [0.05, 0.35]) K.push().move(s * (W + 0.085), y, z).rot(0, (s * PI) / 2, 0).mat(...P.steel).rod(0.024, 0, 0.018, 6).pop();
+  }
+}
+
+// Coque renforcée : étrave blindée et patins. Coque allégée : flancs du nez percés de trous d'allègement.
+function hullKit(K, C, d, P, W, k) {
+  if (k > 0) {
+    const [w, t, b] = C.nose(0.3), z = lerp(C.z0, -0.62, 0.3), h = t - b;
+    for (const s of [-1, 1]) {
+      K.mat(...P.paint2).push().move(s * (w + 0.03), (t + b) / 2, z + 0.35).rot(0, s * -0.2, 0).box(0.1, h * 0.8, 1.15, d ? 0.03 : 0, 'hull').pop();
+      K.mat(...P.dark).push().move(s * 0.4, -C.bot - 0.07, 0.1).box(0.13, 0.13, 2.7, d ? 0.03 : 0, 'metal').pop();
+      if (d > 1) for (const q of [-0.4, 0, 0.4]) K.push().move(s * (w + 0.09), (t + b) / 2 + h * 0.25, z + 0.35 + q).rot(0, (s * PI) / 2, 0).mat(...P.steel).rod(0.028, 0, 0.02, 6).pop();
+    }
+    const [w0, t0, b0] = C.nose(0.02);
+    K.mat(...P.dark).push().move(0, (t0 + b0) / 2, C.z0 - 0.14).box(w0 * 2 + 0.34, t0 - b0 + 0.14, 0.2, d ? 0.05 : 0, 'metal').pop();
+    K.mat(...P.steel).push().move(0, (t0 + b0) / 2, C.z0 - 0.25).box(w0 * 2 + 0.16, 0.07, 0.05, 0, 'brushed').pop();
+  } else for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+    const u = 0.4 + i * 0.16, [w, t, b] = C.nose(u), r = 0.075 + i * 0.012;
+    K.push().move(s * (w + 0.006), (t + b) / 2, lerp(C.z0, -0.62, u)).rot(0, (s * PI) / 2, 0);
+    K.mat(0x08080a, 0.9).disc(r, 0, [6, 8, 12, 18][d], { band: 'plain' });
+    if (d) K.mat(...P.steel).lathe([[r, -0.01], [r * 1.22, 0.012], [r * 1.3, -0.01]], [6, 8, 12, 18][d], { band: 'brushed' });
+    K.pop();
+  }
 }
 
 function seat(K, d, P) {

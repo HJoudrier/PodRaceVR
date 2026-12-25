@@ -25,10 +25,12 @@ const res = await page.evaluate(async (only) => {
     }
     ok(id + 'repères orthogonaux et finis', bad === 0, bad);
     ok(id + 'la surface tourne sans cassure', kink < 0.02, kink.toFixed(4));
-    // --- un tour complet du pilote automatique, au milieu des adversaires
-    let R = start(), time = 0; const p0 = R.player.distance;
-    while (R.player.distance - p0 < t.length && time < 90) { P.sim(1, 'auto'); time++; }
-    ok(id + 'un tour sans chute', time < 80 && falls === 0 && Number.isFinite(R.player.pos.x + R.player.vF), time + ' s, ' + falls + ' chute(s)');
+    // --- un tour complet du pilote automatique : seul (aucune chute permise), puis dans le peloton (un accrochage peut en causer une)
+    const lap = (R) => { let time = 0; const p0 = R.player.distance; while (R.player.distance - p0 < t.length && time < 90) { P.sim(1, 'auto'); time++; } return time; };
+    let R = start(); const all = R.racers; R.racers = [R.player]; let time = lap(R); R.racers = all;
+    ok(id + 'un tour seul, sans chute', time < 80 && falls === 0 && Number.isFinite(R.player.pos.x + R.player.vF), time + ' s, ' + falls + ' chute(s)');
+    R = start(); time = lap(R);
+    ok(id + 'un tour dans le peloton, une chute au plus', time < 80 && falls <= 1 && Number.isFinite(R.player.pos.x + R.player.vF), time + ' s, ' + falls + ' chute(s)');
     ok(id + 'les adversaires avancent', R.racers.every((r) => r.isPlayer || r.destroyed || r.distance > t.length * 0.6));
 
     if (d.id === 'nerevoss') {

@@ -30,7 +30,7 @@ export class Hud {
       pos: $('hud-pos'), posCount: $('hud-poscount'), lap: $('hud-lap'), time: $('hud-time'),
       lapTime: $('hud-laptime'), best: $('hud-best'), speed: $('hud-speed'), speedBar: $('hud-speedbar'),
       heat: $('hud-heat'), boost: $('hud-boost'), damage: $('hud-damage'), repair: $('hud-repair'),
-      msg: $('hud-msg'), msgSub: $('hud-msgsub'), alert: $('hud-alert'), wrong: $('hud-wrongway'), map: $('hud-map'),
+      msg: $('hud-msg'), msgSub: $('hud-msgsub'), alert: $('hud-alert'), radio: $('hud-radio'), near: $('hud-near'), wrong: $('hud-wrongway'), map: $('hud-map'),
     };
     this.rows = {};
     this.el.damage.innerHTML = '';
@@ -43,6 +43,7 @@ export class Hud {
     }
     this.msgTimer = 0;
     this.alertTimer = 0;
+    this.radioTimer = 0;
     this.mapTimer = 0;
     this.buildMapPath();
   }
@@ -130,9 +131,30 @@ export class Hud {
     this.alertTimer = 2.6;
   }
 
+  // Message d'un rival (carrière)
+  radio(name, text, color) {
+    const e = this.el.radio;
+    e.firstElementChild.textContent = name;
+    e.lastElementChild.textContent = text;
+    e.style.borderColor = '#' + color.toString(16).padStart(6, '0');
+    e.classList.add('show');
+    this.radioTimer = 3.2;
+  }
+
+  // Pilotes juste devant et juste derrière (carrière)
+  neighbours(race) {
+    const at = (i) => { const r = race.sorted[i]; return r ? `${r.name} ${Math.min(999, Math.round(Math.abs(r.distance - race.player.distance)))} m` : ''; };
+    const i = race.sorted.indexOf(race.player), a = at(i - 1), b = at(i + 1);
+    this.el.near.textContent = race.career && race.state === 'race' ? [a && `▲ ${a}`, b && `▼ ${b}`].filter(Boolean).join('\n') : '';
+  }
+
   update(dt, race, inputSource) {
     const p = race.player;
     const e = this.el;
+    if (this.radioTimer > 0) {
+      this.radioTimer -= dt;
+      if (this.radioTimer <= 0) e.radio.classList.remove('show');
+    }
     if (this.msgTimer > 0) {
       this.msgTimer -= dt;
       if (this.msgTimer <= 0) { e.msg.className = ''; e.msgSub.className = ''; }
@@ -184,6 +206,7 @@ export class Hud {
       const ctx = e.map.getContext('2d');
       ctx.clearRect(0, 0, e.map.width, e.map.width);
       this.drawMap(ctx, e.map.width, race);
+      this.neighbours(race);
     }
   }
 }

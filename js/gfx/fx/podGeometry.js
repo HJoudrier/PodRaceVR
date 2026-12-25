@@ -33,16 +33,42 @@ function palette(look, number) {
   };
 }
 
-const index = (look) => Math.max(0, PODS.findIndex((p) => p.look === look));
-export const designOf = (look) => ENGINES[PODS[index(look)].id];
+// Glisseur d'origine : reconnu par son objet `look`. Glisseur composé (carrière) : engineId et finId désignent les modèles dont viennent
+// les pièces, mods = { engine, cockpit, hull } vaut -1 (allégé), 0 ou 1 (renforcé), les couleurs sont libres.
+const index = (look) => Math.max(0, PODS.findIndex((p) => (look.engineId ? p.id === look.engineId : p.look === look)));
+const keyOf = (look) => (look.engineId ? [look.engineId, look.finId, look.cockpit, look.c1, look.c2, look.c3, ...Object.values(look.mods || {})].join('_') : index(look));
+export function designOf(look) {
+  const D = ENGINES[PODS[index(look)].id];
+  if (!look.engineId) return D;
+  const k = look.mods?.engine || 0, out = { ...D, fins: (ENGINES[look.finId] || D).fins };
+  if (k > 0) out.extras = [...new Set([...D.extras, 'armor', 'bullbar'])];
+  if (k < 0) {
+    // capots retirés, mécanique à nu, un seul grand aileron
+    Object.assign(out, { petals: [], stripe: false, open: [D.open[0] - 0.07, D.open[1] + 0.05], extras: D.extras.filter((x) => !['armor', 'bullbar', 'radiator', 'stakes'].includes(x)) });
+    out.fins = out.fins.filter((f, i) => i === 0 || f.flap);
+  }
+  return out;
+}
 
 const cache = new Map();
 const memo = (k, fn) => { if (!cache.has(k)) cache.set(k, fn()); return cache.get(k); };
+export const cacheSize = () => cache.size;
+// Les glisseurs composés changent de couleur à volonté : on ne garde que les derniers utilisés.
+const KEEP = 14, recent = [];
+function keep(look) {
+  const k = keyOf(look);
+  if (!look.engineId || recent[0] === k) return k;
+  const i = recent.indexOf(k);
+  if (i >= 0) recent.splice(i, 1);
+  recent.unshift(k);
+  if (recent.length > KEEP) { const old = recent.pop(); for (const c of cache.keys()) if (c.startsWith(old + '|')) cache.delete(c); }
+  return k;
+}
 
 // Niveaux : 0 lointain, 1 adversaire proche, 2 joueur (VR, mobile), 3 joueur (ordinateur). player : habitacle complet, pilote à part.
 export function podGeometry(look, d, player) {
   const i = index(look);
-  return memo(`${i}|${d}|${player ? 1 : 0}`, () => {
+  return memo(`${keep(look)}|${d}|${player ? 1 : 0}`, () => {
     const K = new Kit(d), P = palette(look, i), D = designOf(look);
     for (const s of [-1, 1]) {
       const n = s < 0 ? 'L' : 'R';
@@ -60,7 +86,7 @@ export function podGeometry(look, d, player) {
 }
 export function pilotGeometry(look, d, what) {
   const i = index(look);
-  return memo(`${i}|${d}|${what}`, () => {
+  return memo(`${keep(look)}|${d}|${what}`, () => {
     const K = new Kit(d);
     K.push().move(0, 0, E.cockpitZ);
     buildPilot(K, look, B, d, palette(look, i), what);
@@ -74,7 +100,7 @@ const basis = (a, b, up, m = new THREE.Matrix4()) => {
   return new THREE.Quaternion().setFromRotationMatrix(m.makeBasis(x, new THREE.Vector3().crossVectors(z, x), z));
 };
 export function restPose(look) {
-  return memo('rest' + index(look), () => {
+  return memo(keep(look) + '|rest', () => {
     const D = designOf(look), R = {}, V = (x, y, z) => new THREE.Vector3(x, y, z), Z = E.cockpitZ;
     const set = (n, p, q = new THREE.Quaternion()) => { R[n] = { p, q }; };
     set('cab', V(0, 0, Z));
@@ -105,7 +131,7 @@ export function restPose(look) {
 // une cellule = un os = un corps rigide. Un seul appel de rendu pour toute l'explosion, avec les vraies pièces peintes.
 export const SHARDS = 30;
 export function wreckGeometry(look) {
-  return memo('wreck' + index(look), () => {
+  return memo(keep(look) + '|wreck', () => {
     const src = podGeometry(look, 1, false), P = src.attributes.position.array, I = src.index.array, nT = I.length / 3;
     const cx = new Float32Array(nT * 3);
     for (let t = 0; t < nT; t++) for (let k = 0; k < 3; k++) cx[t * 3 + k] = (P[I[t * 3] * 3 + k] + P[I[t * 3 + 1] * 3 + k] + P[I[t * 3 + 2] * 3 + k]) / 3;
