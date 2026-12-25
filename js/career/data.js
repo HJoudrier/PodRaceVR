@@ -12,7 +12,7 @@ export const LEAGUES = [
   {
     id: 'confederation', name: 'Confédération', short: 'Confédération', champion: 'fenn',
     desc: 'Les premiers sponsors, les premières caméras, les premiers coups bas.',
-    tracks: ['ayurelle', 'tahuriki', 'kaldrun', 'tirnavel'], duel: 'kaldrun', laps: 2, prize: 3000, need: 22, offset: -1.5, ai: 0.94, pack: 8,
+    tracks: ['ayurelle', 'tahuriki', 'kaldrun', 'tirnavel'], duel: 'kaldrun', laps: 2, prize: 3000, need: 22, offset: -1.5, ai: 0.955, pack: 8,
     raiders: { cooldown: 1.2, spread: 1.2 }, rubber: 0.5,
   },
   {
@@ -24,7 +24,7 @@ export const LEAGUES = [
   {
     id: 'couronne', name: 'Couronne galactique', short: 'Couronne', champion: 'valt',
     desc: 'Quatre courses, un trône. Et toute la grille contre toi.',
-    tracks: ['elorun', 'karrokhesh', 'hyphael', 'nexahl'], duel: 'nexahl', laps: 3, prize: 15000, need: 24, offset: 0.6, ai: 1.0, pack: 30,
+    tracks: ['elorun', 'karrokhesh', 'hyphael', 'nexahl'], duel: 'nexahl', laps: 3, prize: 15000, need: 24, offset: 0.6, ai: 0.98, pack: 30,
     raiders: { cooldown: 0.85, spread: 0.85 }, rubber: 0.3,
   },
 ];

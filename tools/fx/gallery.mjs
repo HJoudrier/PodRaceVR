@@ -73,7 +73,7 @@ await page.evaluate(async ({ quality, W, H, pick }) => {
     const fx = new Effects(s); fx.setTrack(track); fx.setQuality(quality === 'haute' ? 1 : quality === 'moyenne' ? 0.7 : 0.4);
     let build = null; const world = new THREE.Group(); s.add(world);
     for (const p of o.pods || []) {
-      const look = PODS.find((q) => q.id === (p.id || pick)).look, pod = buildPod(look, { player: p.player });
+      const look = p.look || PODS.find((q) => q.id === (p.id || pick)).look, pod = buildPod(look, { player: p.player });
       pod.root.position.set(...p.at); pod.root.rotation.y = p.yaw || 0; world.add(pod.root);
       if (p.lod !== undefined) { pod.lod.autoUpdate = false; pod.lod.levels.forEach((l, i) => { l.object.visible = i === p.lod; }); pod.lod._currentLevel = p.lod; }
       if (p.hands) pod.pilot.visible = false;
@@ -114,6 +114,8 @@ await page.evaluate(async ({ quality, W, H, pick }) => {
 }, { quality, W, H, pick });
 
 const IDS = ['comete', 'scarabee', 'renard', 'lame', 'leviathan', 'mirage', 'mammouth', 'sirocco'];
+const { newCar, computeBuild } = await import('../../js/career/garage.js').catch(async () => { await import('../bake/hooks.mjs'); return import('../../js/career/garage.js?2'); });
+const custom = (shape, k, paint = {}) => { const car = newCar(); Object.assign(car.paint, paint); return computeBuild({ ...car, shape, kits: { engine: k, cockpit: k, hull: k } }).look; };
 const S = {
   pods: { cam: [-24, 15, -40], at: [0, 0.5, 2], fov: 30, count: 1, pods: IDS.map((id, i) => ({ id, at: [(i % 4 - 1.5) * -12, 1.7, i < 4 ? -8 : 13], yaw: 0 })) },
   rear: { cam: [20, 12, 40], at: [0, 0.5, 2], fov: 30, pods: IDS.map((id, i) => ({ id, at: [(i % 4 - 1.5) * -12, 1.7, i < 4 ? -8 : 13], yaw: 0 })) },
@@ -123,6 +125,9 @@ const S = {
   nozzle: { run: 90, cam: [-6.0, 3.6, 1.0], at: [-1.6, 1.7, -5.6], fov: 30, pods: [{ at: [0, 1.7, 0], st: { boost: true, throttle: 1 } }] },
   pilot: { run: 90, cam: [-2.4, 3.1, 1.6], at: [0.05, 2.3, 4.3], fov: 32, pods: [{ at: [0, 1.7, 0], st: { steer: 0.6, bank: 0.3 } }] },
   dash: { cam: [0, 2.52, 4.15], at: [0, 1.9, 1.0], fov: 74, pods: [{ at: [0, 1.7, 0], player: true, hands: 1 }] },
+  // carrière : même glisseur allégé, standard, renforcé ; puis pièces mélangées
+  poids: { cam: [-15, 8, -21], at: [0.5, 1.2, 0], fov: 38, pods: [-1, 0, 1].map((k, i) => ({ at: [(1 - i) * 8.6, 1.7, 0], look: custom({ engine: 'comete', fin: 'comete', cockpit: 'capsule' }, k) })) },
+  mix: { cam: [-15, 8, -21], at: [0.5, 1.2, 0], fov: 38, pods: [['lame', 'mirage', 'wedge', 0, 0x1f6fd8, 0xf2f2f2], ['leviathan', 'renard', 'tub', 1, 0x2c2c30, 0xe0b23c], ['renard', 'lame', 'wedge', -1, 0xd8262a, 0xf0e6d2]].map(([e, f, c, k, a, b], i) => ({ at: [(1 - i) * 8.6, 1.7, 0], look: custom({ engine: e, fin: f, cockpit: c }, k, { c1: a, c2: b }) })) },
   boom1: { cam: [-16, 6, -22], at: [0, 3, 0], fov: 40, steps: 22, pods: [{ at: [0, 1.7, 0], kill: 0.1 }] },
   boom2: { cam: [-16, 6, -22], at: [0, 3, 0], fov: 40, steps: 55, pods: [{ at: [0, 1.7, 0], kill: 0.1 }] },
   boom3: { cam: [-16, 6, -22], at: [0, 3, 0], fov: 40, steps: 170, pods: [{ at: [0, 1.7, 0], kill: 0.1 }] },

@@ -472,14 +472,15 @@ function startRace(vr) {
   }
 }
 
-function beginRace() {
+// career : engagés et règles d'une course de carrière (voir js/career/ui.js), null en course libre
+function beginRace(career = null) {
   endRace();
   disposeShowroom();
   showroom = null;
   pipeline.cut();
   effects.clear();
   hazards.time = 0;
-  race = new Race({ scene, track, env, effects, audio, raiders, hazards, settings, hud, cockpitHud });
+  race = new Race({ scene, track, env, effects, audio, raiders, hazards, settings, hud, cockpitHud, career });
   race.fxScale = T.particles;
   registerCasters();
   const pm = race.player.model;
@@ -720,7 +721,7 @@ window.__pod = {
     debugCam = c;
     if (!c && race) applyCameraMode(true);
   },
-  beginRace: () => { audio.init(); beginRace(); }, goMenu: () => goMenu(), selectTrack: (id) => selectTrack(id),
+  beginRace: (career) => { audio.init(); beginRace(career); }, goMenu: () => goMenu(), selectTrack: (id) => selectTrack(id),
   // simulation accélérée sans rendu (tests) : inp = 'auto' -> pilote automatique
   sim(sec, inp = 'auto', cruise = 400) {
     const base = { throttle: 1, brake: 0, steer: 0, boost: false, repair: false, cycle: false, camera: false, pause: false, reset: false };
