@@ -40,6 +40,8 @@ const apply = (m, s, color, rough = null) => {
   m.colorNode = color; m.normalNode = toView(s.normal); m.roughnessNode = clamp(rough ?? s.rough, 0.04, 1); m.aoNode = s.ao;
   return m;
 };
+// le sable sec est mat : sans ce plancher, il blanchit à contre-jour comme du sable mouillé
+const dry = (r, k = 0.93) => max(r, float(k));
 const tinted = (s, id, c, k) => { const mean = params.mean.element(id.toInt()); return s.color.mul(mix(vec3(1), c.div(max(lum(c), 0.02)).mul(lum(mean)).div(mean), k)); };
 
 // Rides de vent dans le sable meuble : pente et creux analytiques, effacés au loin.
@@ -58,7 +60,7 @@ function ground(m, p) {
   const s = scan({ id }), loose = float(1).sub(max(max(steep, grav), crust)), r = ripples(loose.mul(smoothstep(0.35, 0.6, big.r)), s.dist);
   s.normal = normalize(s.normal.add(r.slope));
   const c = mix(tinted(s, id, mix(vc, vec3(0.30, 0.19, 0.115), 0.5), 0.6), s.color, 0.2).mul(mix(0.8, 1.22, big.a.mul(0.6).add(mid.a.mul(0.4)))).mul(r.hollow.add(1));
-  return apply(m, s, c.mul(1.25));
+  return apply(m, s, c.mul(1.25), dry(s.rough));
 }
 
 // Parois et arches : roche stratifiée ; le sable du sol coiffe les replats et se dépose dans les creux du relief.
@@ -74,7 +76,7 @@ function cliff(m, kind) {
   let c = ochre.mul(mix(float(1), mix(0.62, 1.5, band), wall)).mul(mix(float(1), mix(1.12, 0.66, smoothstep(0.52, 0.86, run)), wall));
   c = mix(c, vec3(0.42, 0.235, 0.12), dust.add(smoothstep(6, -1, P.y.sub(big.r.mul(4))).mul(wall).mul(0.18)));
   // le sable des replats est déjà clair : seule la roche est relevée
-  return apply(m, s, mix(c.mul(1.75), tinted(s, id, vec3(0.30, 0.18, 0.1), 0.7).mul(1.05), top), s.rough.mul(mix(0.92, 1.05, dust)));
+  return apply(m, s, mix(c.mul(1.75), tinted(s, id, vec3(0.30, 0.18, 0.1), 0.7).mul(1.05), top), mix(s.rough.mul(mix(0.92, 1.05, dust)), dry(s.rough), top));
 }
 
 // Maçonnerie et métal : la teinte du jeu est conservée, l'usure, les coulures et la poussière viennent des scans.
@@ -106,7 +108,7 @@ function road(m, map) {
   const worn = smoothstep(0.35, 0.75, s.height.mul(0.55).add(mid.b.mul(0.55))), paint = mark.rgb.mul(0.62).mul(mix(0.75, 1.1, s.height));
   const kk = kerb.mul(mix(float(1), float(0.22), worn));
   c = mix(c, paint, kk);
-  return apply(m, s, c, mix(s.rough.mul(mix(float(1), float(0.86), rut)), float(0.62), kk));
+  return apply(m, s, c, mix(dry(s.rough.mul(mix(float(1), float(0.86), rut)), 0.84), float(0.62), kk));
 }
 
 // --- végétation et toiles

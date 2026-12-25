@@ -56,7 +56,9 @@ const lit = (Base) => class extends Base {
     this.lightMapNode = s.E;
     const far = smoothstep(uNear.mul(0.8), uNear, positionWorld.distance(cameraPosition));
     // un objet mobile garde l'ombre calculée en direct ; la base ne prend le relais qu'au-delà de sa portée
-    this.receivedShadowNode = Fn(([sh]) => mix(sh, s.sun, far));
+    // décor fixe : ce que le précalcul sait toujours à l'ombre le reste (le soleil filtrait au pied des parois, plus fin que la tolérance des ombres)
+    const never = kind === 'probe' ? float(1) : smoothstep(0, 0.12, s.sun);
+    this.receivedShadowNode = Fn(([sh]) => mix(sh.mul(never), s.sun, far));
     // canal « part de lumière indirecte » : c'est elle seule que l'occlusion ambiante de post.js doit assombrir
     this.mrtNode = mrt({ diffuse: vec4(diffuseColor.rgb.mul(float(1).sub(metalness)), clamp(lum(s.E.mul(diffuseColor.rgb)).div(PI).div(max(lum(output.rgb), 1e-4)), 0, 1)) });
     return this;
