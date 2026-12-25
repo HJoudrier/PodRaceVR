@@ -8,10 +8,10 @@ const rows = await page.evaluate(async (o) => {
   const P = window.__pod; P.renderer.setAnimationLoop(null); P.settings.quality = 'basse';
   const C = await import('/js/career/state.js'), { computeBuild } = await import('/js/career/garage.js'), { LEAGUES } = await import('/js/career/data.js');
   const rows = [];
-  for (const track of o.duel ? [LEAGUES[o.league].tracks[3]] : LEAGUES[o.league].tracks.slice(0, o.tracks)) {
+  for (const track of o.duel ? [LEAGUES[o.league].duel] : LEAGUES[o.league].tracks.slice(0, o.tracks)) {
     await P.selectTrack(track); P.renderer.setAnimationLoop(null);
     for (const lv of o.levels) {
-      const places = [], hit = { subi: 0, donne: 0, entre: 0 }, r = { chutes: 0, epaves: 0, pillier: 0 }; let bill = 0, t = 0, ta = 0;
+      const places = [], hit = { subi: 0, donne: 0, entre: 0 }, att = { ram: 0, block: 0 }, r = { chutes: 0, epaves: 0, pillier: 0 }; let bill = 0, t = 0, ta = 0;
       for (let k = 0; k < o.seeds; k++) {
         const s = C.newCareer('Test', 'normal'); s.league = o.league;
         for (const z in s.car.levels) s.car.levels[z] = lv; for (const z in s.car.kits) s.car.kits[z] = o.kit;
@@ -24,6 +24,7 @@ const rows = await page.evaluate(async (o) => {
         const R = P.race, f0 = R.onFall.bind(R), i0 = R.onImpact.bind(R);
         R.onFall = (x, J) => { if (x.isPlayer) r.chutes++; f0(x, J); };
         R.onImpact = (x, a, sd, kind, ...b) => { if (!x.isPlayer && kind === 'obstacle') r.pillier++; i0(x, a, sd, kind, ...b); };
+        const v0 = R.onRivalry.bind(R); R.onRivalry = (x, mode) => { att[mode]++; v0(x, mode); };
         P.sim(400, 'auto', 600);
         const rep = R.report(); places.push(rep.places.indexOf('player') + 1); t += R.player.finishTime;
         ta += R.racers.filter((x) => !x.isPlayer).reduce((a, x) => a + (x.finished ? x.finishTime : R.time + 5), 0) / field.length;
@@ -31,7 +32,7 @@ const rows = await page.evaluate(async (o) => {
         r.epaves += rep.wrecks.player || 0; bill += C.settleRace(s, race, rep).repairs;
       }
       const m = (x) => +(x / o.seeds).toFixed(1);
-      rows.push(`L${o.league} ${track} niv ${lv} : places ${places.join(' ')} (moy ${m(places.reduce((a, b) => a + b))}) ; temps ${m(t)} / IA ${m(ta)} ; chocs subis ${m(hit.subi)} donnés ${m(hit.donne)} entre IA ${m(hit.entre)} ; IA dans décor ${m(r.pillier)} ; chutes ${m(r.chutes)} épaves ${m(r.epaves)} ; réparations ${m(bill)}`);
+      rows.push(`L${o.league} ${track} niv ${lv} : places ${places.join(' ')} (moy ${m(places.reduce((a, b) => a + b))}) ; temps ${m(t)} / IA ${m(ta)} ; chocs subis ${m(hit.subi)} donnés ${m(hit.donne)} entre IA ${m(hit.entre)} ; attaques ${m(att.ram)} portes fermées ${m(att.block)} ; IA dans décor ${m(r.pillier)} ; chutes ${m(r.chutes)} épaves ${m(r.epaves)} ; réparations ${m(bill)}`);
     }
   }
   return rows;

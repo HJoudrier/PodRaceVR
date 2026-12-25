@@ -62,6 +62,22 @@ HTML + CSS + JavaScript, sans étape de build.
   Coque à zéro : le glisseur explose et repart quelques secondes plus tard.
 - **Nombre de tours réglable** (1 à 10), difficulté, fréquence des avaries, agressivité des pillards.
 
+### Mode carrière
+
+Le bouton « Carrière », en haut du hangar, ouvre un second mode ; la course libre ne change pas.
+
+- **Quatre ligues, seize planètes** : Bordure, Confédération, Élite, Couronne galactique. Chaque course rapporte une prime et des points ;
+  avec assez de points, on défie le champion de la ligue en duel. Le dernier duel donne le titre de meilleur pilote de la galaxie.
+- **Atelier** : moteurs, turbines, direction, freins et refroidissement en cinq niveaux. Moteurs, cockpit et coque existent en version allégée
+  (plus vive, plus fragile) ou renforcée (encaisse et bouscule, mais accélère, freine et tourne moins bien). Les effets sont chiffrés avant l'achat.
+  Formes des moteurs, du cockpit et des ailerons ; cinq couleurs, gratuites.
+- **Rivaux** : seize pilotes ont un caractère, des ennemis et des alliés. Ils retiennent les défaites et les accrochages, ferment la porte ou
+  percutent ceux à qui ils en veulent, et se liguent contre le joueur à mesure qu'il monte.
+- **Réparations** : prélevées sur la prime, 80 % au plus. On ne peut pas se retrouver bloqué sans argent.
+
+La sauvegarde reste sur l'appareil (stockage du navigateur). En VR, l'atelier se fait dans la page, avant de mettre le casque.
+Règles et textes : `js/career/` ; essais : `tools/career/`.
+
 ## Lancer le jeu
 
 Les modules ES nécessitent un serveur HTTP (ouvrir `index.html` directement ne fonctionne pas) :

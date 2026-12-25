@@ -6,25 +6,25 @@ export const LEAGUES = [
   {
     id: 'bordure', name: 'Ligue de la Bordure', short: 'Bordure', champion: 'gorvak',
     desc: 'Des pistes oubliées, des épaves rafistolées. Tout le monde commence ici.',
-    tracks: ['oumzara', 'ruxhal', 'moorvash', 'halkarim'], duel: 'halkarim', laps: 2, prize: 1200, need: 22, offset: -2.6, ai: 0.9, pack: 0,
+    tracks: ['oumzara', 'ruxhal', 'moorvash', 'halkarim'], duel: 'halkarim', laps: 2, prize: 1200, need: 22, offset: -2.6, ai: 0.9, duelAi: 1.15, pack: 0,
     raiders: { cooldown: 1.6, spread: 1.6 }, rubber: 0.6,
   },
   {
     id: 'confederation', name: 'Confédération', short: 'Confédération', champion: 'fenn',
     desc: 'Les premiers sponsors, les premières caméras, les premiers coups bas.',
-    tracks: ['ayurelle', 'tahuriki', 'kaldrun', 'tirnavel'], duel: 'kaldrun', laps: 2, prize: 3000, need: 22, offset: -1.5, ai: 0.955, pack: 8,
+    tracks: ['ayurelle', 'tahuriki', 'kaldrun', 'tirnavel'], duel: 'kaldrun', laps: 2, prize: 3000, need: 22, offset: -1.5, ai: 0.955, duelAi: 1.02, pack: 8,
     raiders: { cooldown: 1.2, spread: 1.2 }, rubber: 0.5,
   },
   {
     id: 'elite', name: 'Ligue Élite', short: 'Élite', champion: 'orvane',
     desc: 'Ici, personne ne lève le pied. Les places se gagnent au contact.',
-    tracks: ['marlowai', 'hukkaroth', 'orokhal', 'ixmaru'], duel: 'orokhal', laps: 3, prize: 7000, need: 24, offset: -0.4, ai: 0.97, pack: 18,
+    tracks: ['marlowai', 'hukkaroth', 'orokhal', 'ixmaru'], duel: 'orokhal', laps: 3, prize: 7000, need: 24, offset: -0.4, ai: 0.97, duelAi: 1, pack: 18,
     raiders: { cooldown: 1.0, spread: 1.0 }, rubber: 0.4,
   },
   {
     id: 'couronne', name: 'Couronne galactique', short: 'Couronne', champion: 'valt',
     desc: 'Quatre courses, un trône. Et toute la grille contre toi.',
-    tracks: ['elorun', 'karrokhesh', 'hyphael', 'nexahl'], duel: 'nexahl', laps: 3, prize: 15000, need: 24, offset: 0.6, ai: 0.98, pack: 30,
+    tracks: ['elorun', 'karrokhesh', 'hyphael', 'nexahl'], duel: 'nexahl', laps: 3, prize: 15000, need: 24, offset: 0.6, ai: 0.98, duelAi: 1.01, pack: 30,
     raiders: { cooldown: 0.85, spread: 0.85 }, rubber: 0.3,
   },
 ];

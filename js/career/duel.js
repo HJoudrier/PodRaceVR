@@ -29,12 +29,12 @@ export function rivalLine(r, race, target, lim) {
     const g = (r.rival.grudges[o.id] || 0) / 100;
     if (!g) continue;
     const ds = gapTo(o, r, L), side = Math.abs(o.lateral - r.lateral);
-    if (Math.abs(ds) < 9 && side > 4 && side < 14 && g * r.rival.ram > Math.max(RAM_MIN, best)) { best = g * r.rival.ram; mode = 'ram'; foe = o; }
+    if (Math.abs(ds) < 12 && side > 4 && side < 16 && g * r.rival.ram > Math.max(RAM_MIN, best)) { best = g * r.rival.ram; mode = 'ram'; foe = o; }
     else if (ds < -9 && ds > -55 && o.speed > r.speed - 4 && g * r.rival.block > Math.max(BLOCK_MIN, best)) { best = g * r.rival.block; mode = 'block'; foe = o; }
   }
   if (!mode) return target;
   m.mode = mode; m.foe = foe; m.heat = best;
-  m.until = t + (mode === 'ram' ? 1.1 : 1.6 + best * 2);
+  m.until = t + (mode === 'ram' ? 1.5 : 1.6 + best * 2);
   if (foe.isPlayer) race.onRivalry(r, mode);
   return target;
 }

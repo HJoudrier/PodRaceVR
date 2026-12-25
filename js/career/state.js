@@ -56,7 +56,7 @@ export function raceRules(state, race) {
   const lg = LEAGUES[race.league], d = DIFFICULTY[state.difficulty];
   return {
     laps: lg.laps,
-    difficulty: { label: d.label, ai: lg.ai * ({ facile: 0.94, normal: 1, pilote: 1.05 }[state.difficulty]), rubber: lg.rubber, raiderCooldown: lg.raiders.cooldown, raiderSpread: lg.raiders.spread },
+    difficulty: { label: d.label, ai: lg.ai * (race.kind === 'duel' ? lg.duelAi : 1) * ({ facile: 0.94, normal: 1, pilote: 1.05 }[state.difficulty]), rubber: lg.rubber, raiderCooldown: lg.raiders.cooldown, raiderSpread: lg.raiders.spread },
   };
 }
 
