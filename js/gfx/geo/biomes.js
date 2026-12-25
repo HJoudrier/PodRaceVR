@@ -46,6 +46,12 @@ export const BIOMES = {
     ground: { cells: ['dry', 'needle'], tint: [0xb08a54, 0xa07848], size: [0.5, 1.1], density: 0.22 },
     extra: [scree(460, [0.4, 1.6]), { type: 'bush', count: 90, band: [9, 80], scale: [0.7, 1.7], colors: [0xa08250, 0x8c7446] }],
   },
+  nerevoss: { relief: 'flat', layers: ['mud', 'rock'], pebbles: 0 },
+  orbea: { relief: 'flat', layers: ['concrete', 'concrete'], pebbles: 0 },
+  cascavel: { relief: 'flat', layers: ['grass', 'rock'], pebbles: 0 },
+  ossuaria: { relief: 'flat', layers: ['snow', 'ice'], pebbles: 0 },
+  chronaxis: { relief: 'flat', layers: ['gravel', 'rock'], pebbles: 0 },
+  tempestria: { relief: 'flat', layers: ['sand', 'mud'], pebbles: 0 },
   elorun: { relief: 'flat', layers: ['snow', 'ice'], pebbles: 0 },
   hukkaroth: {
     relief: 'hills', layers: ['grass', 'mud'], leaves: [0x5a7a38, 0x68863c, 0x4c6c34, 0x7a9446], moss: 0x62883a,

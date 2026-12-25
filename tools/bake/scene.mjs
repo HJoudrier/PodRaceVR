@@ -6,7 +6,7 @@ import { shBasis } from './integrate.mjs';
 const THREE = await import('three'); // après hooks.mjs : un import statique serait résolu trop tôt
 
 const { getTrackDef, TRACKS } = await import('../../js/tracks/index.js');
-const { Track } = await import('../../js/track.js');
+const { createTrack } = await import('../../js/spatial/index.js');
 const { Environment } = await import('../../js/environment.js');
 const { buildTerrain } = await import('../../js/world/terrain.js');
 const { buildProps } = await import('../../js/world/scatter.js');
@@ -91,7 +91,7 @@ export function shIrradiance(c, x, y, z) {
 
 // ---------------------------------------------------------------- géométrie
 export function buildScene(id, log = () => {}) {
-  const track = new Track(getTrackDef(id));
+  const track = createTrack(getTrackDef(id));
   track.build();
   const env = new Environment(new THREE.Scene(), track, { density: DENSITY });
   const attempt = (name, fn) => { try { fn(); return true; } catch (e) { log(`  ${name} ignoré : ${e.message}`); return false; } };

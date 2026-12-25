@@ -111,7 +111,7 @@ export const bake = {
       out.r = c.x * E0; out.g = c.y * E0; out.b = c.z * E0; out.sun = 1;
       return out;
     }
-    const near = this._locate(x, z) && loc.d < loc.e + 14;
+    const near = this._locate(x, z, y) && loc.d < loc.e + 14;
     if (near) {
       this._interp(y - loc.y);
       out.r = acc[0] * E0; out.g = acc[1] * E0; out.b = acc[2] * E0;
@@ -133,7 +133,7 @@ export const bake = {
     let sun = 1;
     if (!this.ready || !this.track) for (let i = 0; i < 4; i++) sh[i].copy(G.uSkySH.value[i]);
     else {
-      const found = this._locate(x, z), k = found ? Math.min(1, Math.max(0, (loc.e + 22 - loc.d) / 12)) : 0;
+      const found = this._locate(x, z, y), k = found ? Math.min(1, Math.max(0, (loc.e + 22 - loc.d) / 12)) : 0;
       if (k > 0) {
         this._interp(y - loc.y);
         for (let i = 0; i < 4; i++) sh[i].set(acc[i * 3] * k, acc[i * 3 + 1] * k, acc[i * 3 + 2] * k);
@@ -153,7 +153,8 @@ export const bake = {
 
   // --- interne (aucune allocation) ---
   // Échantillon de piste le plus proche -> loc { q, lat, e, y, d }
-  _locate(x, z) {
+  _locate(x, z, y) {
+    if (this.track.spatial) return this.track.locate(x, y, z, loc);
     const g = this._grid, t = this.track, cx = Math.floor((x - g.x0) / CELL), cz = Math.floor((z - g.z0) / CELL);
     if (cx < 0 || cz < 0 || cx >= g.nx || cz >= g.nz) return false;
     const c = cz * g.nx + cx;
@@ -197,6 +198,7 @@ export const bake = {
   // Soleil pour un point proche du sol : on suit la direction du soleil jusqu'à la chaussée et on lit l'ombre qui s'y
   // trouve (0,6 m par texel) ; en hauteur ou hors de la bande, la valeur des sondes suffit.
   _sun(x, y, z, fallback) {
+    if (this.track.spatial) return fallback; // surface courbe : les sondes suffisent
     const h = y - loc.y, d = this.head.sunDir;
     if (h > 9 || d[1] < 0.05) return fallback;
     const k = Math.max(0, h) / d[1];

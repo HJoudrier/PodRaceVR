@@ -14,6 +14,10 @@ import { reflections } from '../gfx/atmosphere/ibl.js';
 export function buildSky(env) {
   const th = env.theme, a = atmosphere(th), sun = sunLight(th), sh = skySH(th), hemi = hemisphere(th);
   installFog();
+  if (th.fill) { // lumière d'appoint diffuse (lueur d'une géante, d'un abysse) : part de l'éclairement du soleil, dans toutes les directions
+    const c = new THREE.Color(th.fill.color), k = th.fill.k * Math.max(...sun.color);
+    [c.r, c.g, c.b].forEach((v, q) => { sh[0][q] += 1.128 * k * v; hemi.up[q] += k * v; hemi.down[q] += k * v; });
+  }
   // uniforms partagés : soleil, ciel, état des surfaces, vent
   G.uSunDir.value.set(...sun.dir);
   G.uSunColor.value.setRGB(...sun.color);
@@ -28,6 +32,7 @@ export function buildSky(env) {
   const fogY = th.clouds ? th.clouds.y : env.elevated ? (th.water ? env.waterLevel : env.elevated.floorY) : env.horizonBase;
   const t = env.track, low = Math.min(...t.tunnels.map((s) => t.py[(s.i0 + (((s.i1 - s.i0 + t.N) % t.N) >> 1)) % t.N]), Infinity);
   setFogTheme(th, fogY, th.water && !th.water.lava && low < env.waterLevel ? th.water.color : 0);   // tunnel noyé sous un lac
+  if (th.underwater) setFogTheme(th, fogY, th.underwater, th.murk);
   env.medium = 0;
   const hz = skyRadiance(th, [a.dir[0], 0.02, a.dir[2]]).map((v) => Math.min(1, v));
   env.scene.fog = new THREE.Fog(new THREE.Color().setRGB(...hz), 1, 1e5);   // active le brouillard ; ses valeurs sont ignorées (fog.js)
@@ -95,7 +100,7 @@ export function updateSky(env, camPos, dt) {
   w.w = Math.max(0, 0.45 + 0.3 * Math.sin(t * 0.37) + 0.2 * Math.sin(t * 0.91 + 1.3) + 0.15 * Math.sin(t * 2.3 + 0.7)) * w.z;
   // milieu fermé (tunnel, tunnel noyé) : la brume et les reflets suivent la caméra
   const n = env.grid.nearest(camPos.x, camPos.z, 40), tr = env.track;
-  const inside = n.i >= 0 && tr.tunnel[n.i] && camPos.y < tr.py[n.i] + 18 ? 1 : 0;
+  const inside = n.i >= 0 && tr.tunnel[n.i] && camPos.y < tr.py[n.i] + 18 || env.theme.underwater ? 1 : 0;
   env.medium += (inside - env.medium) * Math.min(1, dt * 3);
   setFogMedium(env.medium < 0.002 ? 0 : env.medium);
   reflections.update(env.scene, camPos, dt);

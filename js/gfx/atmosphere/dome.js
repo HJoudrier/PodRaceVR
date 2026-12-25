@@ -45,6 +45,7 @@ export class Dome {
   constructor(theme) {
     const a = atmosphere(theme), sun = sunLight(theme), sd = (theme.suns || [])[0];
     this.group = new THREE.Group(); this.group.name = 'sky';
+    this.space = !!(theme.elevated && theme.elevated.void); // pas d'horizon : le ciel fait tout le tour
     this.stars = theme.stars || 0;
     const sunAtClouds = a.trans(6360 + 3, a.dir[1], [0, 0, 0]).map((v, q) => v * a.topE[q]);
     // rayon angulaire : 0,53 degré vu de la Terre, agrandi pour le spectacle ; luminance bornée pour le halo (bloom)
@@ -76,7 +77,7 @@ export class Dome {
             vec2 mu = vec2(atan(dot(d, vec3(0.81, 0.0, 0.585)), dot(d, vec3(0.27, -0.888, -0.373))) * 0.6366, ml * 1.3);
             float dust = texture2D(tNoise, mu * vec2(0.5, 0.9) + 0.13).r, clump = texture2D(tNoise, mu * vec2(1.0, 1.7)).a;
             float band = exp(-ml * ml * 22.0) * (0.35 + clump) - smoothstep(0.5, 0.72, dust) * exp(-ml * ml * 90.0) * 0.9;
-            sky += vec3(0.62, 0.72, 1.0) * max(0.0, band) * uStars * 0.05 * smoothstep(0.0, 0.3, d.y);
+            sky += vec3(0.62, 0.72, 1.0) * max(0.0, band) * uStars * 0.05${this.space ? '' : ' * smoothstep(0.0, 0.3, d.y)'};
           #endif
           vec4 c = cloudAt(d);
           #ifdef REFINE
@@ -175,7 +176,7 @@ export class Dome {
             float vis = rd * (1.0 - solid * (1.0 - front));
             col = mix(col, mix(uC1, uC2, 0.4) * 1.15 * sh, vis * 0.85);
           #endif
-          float haze = smoothstep(0.0, 0.16, normalize(vDir).y);
+          float haze = ${this.space ? '1.0' : 'smoothstep(0.0, 0.16, normalize(vDir).y)'};
           gl_FragColor = vec4(col * uE * haze * (1.0 - cloudAt(normalize(vDir)).a), 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -186,13 +187,13 @@ export class Dome {
   }
 
   addStars() {
-    const n = Math.round(2600 * T.density * (0.35 + 0.65 * this.stars)), rnd = mulberry32(42), pos = [], col = [], v = new THREE.Vector3();
+    const n = Math.round((this.space ? 4600 : 2600) * T.density * (0.35 + 0.65 * this.stars)), rnd = mulberry32(42), pos = [], col = [], v = new THREE.Vector3();
     const mn = new THREE.Vector3(0.52, 0.46, -0.72).normalize(), hide = this.bodies.map((b) => [new THREE.Vector3(...b.dir).normalize(), Math.cos(b.size)]);
     while (pos.length < n * 3) {
-      v.set(rnd() * 2 - 1, rnd(), rnd() * 2 - 1);
+      v.set(rnd() * 2 - 1, this.space ? rnd() * 2 - 1 : rnd(), rnd() * 2 - 1);
       if (v.lengthSq() > 1 || v.lengthSq() < 0.01) continue;
       v.normalize();
-      if (v.y < 0.02 || hide.some(([d, c]) => v.dot(d) > c)) continue;
+      if ((v.y < 0.02 && !this.space) || hide.some(([d, c]) => v.dot(d) > c)) continue;
       const band = Math.exp(-(v.dot(mn) ** 2) * 18);
       if (rnd() > 0.35 + 0.65 * band) continue;                      // concentration vers la voie lactée
       const mag = Math.pow(rnd(), 11), c = kelvinToRGB(3200 + 12000 * rnd() * rnd());
@@ -212,7 +213,7 @@ export class Dome {
           vec3 d = normalize(position); vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); gl_Position = p.xyww;
           float tw = 1.0 + 0.35 * (1.0 - d.y) * sin(uTime * (3.0 + fract(position.x * 7.1) * 5.0) + position.z * 9.0);   // scintillation, forte près de l'horizon
           float m = max(color.r, max(color.g, color.b));
-          vC = color * tw * smoothstep(0.02, 0.32, d.y) * (1.0 - cloudAt(d).a);
+          vC = color * tw${this.space ? '' : ' * smoothstep(0.02, 0.32, d.y)'} * (1.0 - cloudAt(d).a);
           gl_PointSize = uPx * (0.9 + min(1.1, m * 0.55));
         }`,
       fragmentShader: `varying vec3 vC; void main() { vec2 q = gl_PointCoord - 0.5; gl_FragColor = vec4(vC * max(0.0, 1.0 - dot(q, q) * 4.0), 1.0);

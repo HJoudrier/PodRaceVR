@@ -159,7 +159,7 @@ export function sectionSpan(S, pts) {
     const h = (S.len || 300) / 2 / sp;
     return [c - h, c + h];
   }
-  if (S.type === 'jump') return [S.at - 0.6, S.at + 0.7];
+  if (S.type === 'jump' || S.type === 'gap' || S.type === 'loop') return [S.at - 0.6, S.at + 0.7];
   return [S.from, S.to];
 }
 

@@ -13,6 +13,7 @@ import { Music } from './feel/audio/music.js';
 const SOUNDSCAPE = {
   oumzara: 'wind', kaldrun: 'cold', tirnavel: 'forest', orokhal: 'lava', ayurelle: 'forest', nexahl: 'city', marlowai: 'rain', moorvash: 'swamp',
   karrokhesh: 'wind', elorun: 'cold', hukkaroth: 'jungle', ruxhal: 'wind', halkarim: 'wind', tahuriki: 'ocean', ixmaru: 'jungle', hyphael: 'spores',
+  nerevoss: 'cold', orbea: 'city', cascavel: 'ocean', ossuaria: 'wind', chronaxis: 'lava', tempestria: 'rain',
 };
 const HIT = { rock: 'hitRock', metal: 'hitMetal', ice: 'hitIce', sand: 'hitSand' };
 

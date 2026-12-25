@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { OUMZARA } from './oumzara.js';
 import { PLANETS } from './planets.js';
+import { SPATIAL } from './spatial.js';
 import { resolveTrack, sectionSpan } from './common.js';
 
-export const TRACKS = [OUMZARA, ...PLANETS];
+export const TRACKS = [OUMZARA, ...PLANETS, ...SPATIAL];
 
 export function getTrackDef(id) {
   const def = TRACKS.find((t) => t.id === id) || TRACKS[0];
@@ -32,7 +33,7 @@ export function trackPreview(id) {
     line.push({
       x: p.x, z: p.z,
       canyon: def.points[i0][4] > 0 && def.points[(i0 + 1) % n][4] > 0,
-      tunnel: inSpan(tt, 'tunnel'), bridge: inSpan(tt, 'bridge'), jump: inSpan(tt, 'jump'), flames: inSpan(tt, 'flames'),
+      tunnel: inSpan(tt, 'tunnel'), bridge: inSpan(tt, 'bridge') || inSpan(tt, 'tube') || inSpan(tt, 'spine'), jump: inSpan(tt, 'jump') || inSpan(tt, 'gap'), flames: inSpan(tt, 'flames'),
     });
   }
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;

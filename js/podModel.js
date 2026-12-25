@@ -97,7 +97,7 @@ function newState() {
   };
 }
 
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _qi = new THREE.Quaternion();
 const PARTS = [['panAL', 'panBL', 'finL'], ['panAR', 'panBR', 'finR']];
 const LOSS = [0.55, 0.38, 0.2];                // santé du réacteur sous laquelle chaque pièce s'arrache
 // Bruit doux et déterministe pour les vibrations (somme de sinus incommensurables), -1..1
@@ -114,7 +114,8 @@ export function animatePod(pod, st, time, dt) {
   if (s.fresh || _v.lengthSq() > 900) { _v.set(0, 0, 0); s.vel.set(0, 0, 0); s.local.set(0, 0, 0); s.acc.set(0, 0, 0); s.probed = false; }
   s.fresh = false; s.pos.copy(root.position);
   s.vel.copy(_v).divideScalar(h);
-  _w.copy(s.vel).applyAxisAngle(_up, -root.rotation.y);
+  if (pod.free) _w.copy(s.vel).applyQuaternion(_qi.copy(root.quaternion).invert()); // circuit spatial : aucune direction privilégiée
+  else _w.copy(s.vel).applyAxisAngle(_up, -root.rotation.y);
   _v.subVectors(_w, s.local).divideScalar(h).clampLength(0, 260);
   s.local.copy(_w);
   if (_v.length() > 120) s.jolt.addScaledVector(_v, 0.004);       // choc
@@ -188,7 +189,8 @@ export function animatePod(pod, st, time, dt) {
   updateProbe(pod.mat, bake, s.pos.x, s.pos.y + 0.6, s.pos.z, s.probed ? 1 - Math.exp(-7 * h) : 1);
   s.probed = true;
   if (pod.light) {
-    pod.light.pos.set(0, 0.5, ENGINE_Z + look.len * 0.5 + 1.2).applyAxisAngle(_up, root.rotation.y).add(s.pos);
+    pod.light.pos.set(0, 0.5, ENGINE_Z + look.len * 0.5 + 1.2);
+    (pod.free ? pod.light.pos.applyQuaternion(root.quaternion) : pod.light.pos.applyAxisAngle(_up, root.rotation.y)).add(s.pos);
     pod.light.intensity = st.destroyed ? 0 : (2 + 9 * s.thr + 14 * s.boost) * (0.93 + 0.07 * wob(time, 5));
   }
 
