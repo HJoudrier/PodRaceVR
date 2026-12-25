@@ -44,7 +44,7 @@ const tinted = (s, id, c, k) => { const mean = params.mean.element(id.toInt()); 
 
 // Rides de vent dans le sable meuble : pente et creux analytiques, effacés au loin.
 const ripples = (amount, dist) => {
-  const w = noise(P.xz.mul(1 / 420)).xy.sub(0.5).mul(15), ph = P.x.mul(0.86).add(P.z.mul(0.5)).add(w.x.mul(1.6)).mul(9.2).add(w.y);
+  const w = noise(P.xz.mul(1 / 420)).xy.sub(0.5).mul(4.5), ph = P.x.mul(0.86).add(P.z.mul(0.5)).add(w.x.mul(1.6)).mul(13).add(mid.b.mul(5)).add(w.y);
   const k = amount.mul(smoothstep(70, 15, dist)), s = sin(ph), g = cos(ph).add(cos(ph.mul(2).add(0.8)).mul(0.35));
   return { slope: vec3(0.86, 0, 0.5).mul(g.mul(k).mul(-0.26)), hollow: s.mul(k).mul(0.09) };
 };
@@ -57,7 +57,7 @@ function ground(m, p) {
   const id = pickLayer([['roche', steep.mul(0.95)], ['gravier', max(steep, grav.mul(0.8))], ['craquele', max(max(steep, grav.mul(0.8)), crust.mul(0.85))], ['sable', 1]]);
   const s = scan({ id }), loose = float(1).sub(max(max(steep, grav), crust)), r = ripples(loose.mul(smoothstep(0.35, 0.6, big.r)), s.dist);
   s.normal = normalize(s.normal.add(r.slope));
-  const c = mix(tinted(s, id, vc, 0.5), s.color, 0.25).mul(mix(0.8, 1.22, big.a.mul(0.6).add(mid.a.mul(0.4)))).mul(r.hollow.add(1));
+  const c = mix(tinted(s, id, mix(vc, vec3(0.30, 0.19, 0.115), 0.5), 0.6), s.color, 0.2).mul(mix(0.8, 1.22, big.a.mul(0.6).add(mid.a.mul(0.4)))).mul(r.hollow.add(1));
   return apply(m, s, c.mul(1.25));
 }
 
@@ -73,7 +73,8 @@ function cliff(m, kind) {
   const ochre = mix(s.color, vec3(lum(s.color)).mul(vec3(1.5, 0.93, 0.6)), 0.55);
   let c = ochre.mul(mix(float(1), mix(0.62, 1.5, band), wall)).mul(mix(float(1), mix(1.12, 0.66, smoothstep(0.52, 0.86, run)), wall));
   c = mix(c, vec3(0.42, 0.235, 0.12), dust.add(smoothstep(6, -1, P.y.sub(big.r.mul(4))).mul(wall).mul(0.18)));
-  return apply(m, s, c.mul(1.75), s.rough.mul(mix(0.92, 1.05, dust)));
+  // le sable des replats est déjà clair : seule la roche est relevée
+  return apply(m, s, mix(c.mul(1.75), tinted(s, id, vec3(0.30, 0.18, 0.1), 0.7).mul(1.05), top), s.rough.mul(mix(0.92, 1.05, dust)));
 }
 
 // Maçonnerie et métal : la teinte du jeu est conservée, l'usure, les coulures et la poussière viennent des scans.
@@ -96,7 +97,7 @@ function road(m, map) {
   const x = u.x.add(wob), rut = clamp(smoothstep(0.1, 0.02, abs(x.sub(0.32))).add(smoothstep(0.1, 0.02, abs(x.sub(0.68)))), 0, 1);
   const kerb = smoothstep(0.046, 0.041, e), side = smoothstep(0.2, 0.06, e.add(wob));
   const id = pickLayer([['gravier', max(side.mul(0.6), smoothstep(0.6, 0.8, mid.g).mul(0.5)).mul(float(1).sub(rut.mul(0.6)))], ['sable', 1]]);
-  const s = scan({ id, bump: mix(float(1), float(0.55), rut) }), r = ripples(float(1).sub(rut).mul(0.5).mul(smoothstep(0.4, 0.65, big.g)), s.dist);
+  const s = scan({ id, bump: mix(float(1), float(0.55), rut) }), r = ripples(float(1).sub(rut).mul(0.32).mul(smoothstep(0.4, 0.65, big.g)), s.dist);
   s.normal = normalize(s.normal.add(r.slope));
   // stries longues laissées par le souffle des glisseurs
   const streak = noise(vec2(u.x.mul(5), u.y.mul(0.07))).b.mul(0.6).add(noise(vec2(u.x.mul(19), u.y.mul(0.05))).r.mul(0.4));

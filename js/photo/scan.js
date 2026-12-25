@@ -7,7 +7,8 @@ export { LAYER };
 
 // tirage renouvelé à chaque image (0 : figé, pour les captures sans accumulation)
 export const uFrame = uniform(0);
-export const noiseAt = (k) => interleavedGradientNoise(screenCoordinate.xy.add(uFrame.mul(5.588238)).add(k * 37.7));
+// suite du nombre d'or dans le temps : quelques images suffisent à couvrir tout l'intervalle
+export const noiseAt = (k) => fract(interleavedGradientNoise(screenCoordinate.xy.add(k * 37.7)).add(uFrame.mul(0.61803399)));
 
 // Bruit de valeur périodique, quatre octaves différentes dans les quatre canaux.
 export const noiseTex = (() => {
@@ -35,7 +36,7 @@ export const noise = (uv) => texture(noiseTex, uv);
 // pick : [[nom de matière, poids], ...] ; la dernière sert de fond. Renvoie l'indice de couche tiré pour ce pixel.
 export function pickLayer(pick, k = 3) {
   // frontières en taches naturelles (bruit fixé au sol), à peine tramées : beaucoup moins de grain qu'un tirage pur
-  const P = positionWorld, n = noise(P.xz.add(P.y.mul(0.7)).mul(0.041).add(k * 0.17)), r = clamp(smoothstep(0.22, 0.78, n.b.mul(0.6).add(n.r.mul(0.4))).mul(0.78).add(noiseAt(k).mul(0.22)), 0.001, 0.999);
+  const P = positionWorld, n = noise(P.xz.add(P.y.mul(0.7)).mul(0.041).add(k * 0.17)), r = clamp(smoothstep(0.22, 0.78, n.b.mul(0.6).add(n.r.mul(0.4))).mul(0.88).add(noiseAt(k).mul(0.12)), 0.001, 0.999);
   let id = float(LAYER[pick[pick.length - 1][0]]);
   for (let i = pick.length - 2; i >= 0; i--) id = select(r.lessThan(pick[i][1]), float(LAYER[pick[i][0]]), id);
   return id.toVar();
@@ -45,7 +46,9 @@ const UP = vec3(0, 1, 0);
 // Point de surface : { color, normal (monde), ao, rough, height }. id : couche (flottant) ; zoom : agrandit la tuile.
 export function scan({ id, P = positionWorld, N = normalWorldGeometry, zoom = 1, relief = true, bump = 1, flat = false }) {
   const S = params.scale.element(int(id)).mul(zoom).toVar(), D = params.depth.element(int(id)).mul(zoom);
-  const w = pow(abs(N), vec3(10)).toVar(), sum = w.x.add(w.y).add(w.z), r = noiseAt(1).mul(sum);
+  const w = pow(abs(N), vec3(10)).toVar(), sum = w.x.add(w.y).add(w.z), 
+    // le plan est choisi par un bruit fixé à la roche, à peine tramé : la jonction suit des taches naturelles, sans trame de points
+    r = clamp(smoothstep(0.25, 0.75, noise(P.xz.add(P.y.mul(vec2(0.61, 0.83))).mul(0.11)).r).mul(0.84).add(noiseAt(1).mul(0.16)), 0.001, 0.999).mul(sum);
   const pl = (flat ? float(1) : select(r.lessThan(w.x), float(0), select(r.lessThan(w.x.add(w.y)), float(1), float(2)))).toVar();
   const isX = pl.lessThan(0.5), isY = pl.lessThan(1.5);
   const proj = (v) => select(isX, vec2(v.z, v.y), select(isY, vec2(v.x, v.z.negate()), vec2(v.x, v.y))).div(S);
@@ -53,7 +56,7 @@ export function scan({ id, P = positionWorld, N = normalWorldGeometry, zoom = 1,
   const gx = proj(dFdx(P)).mul(vec2(1, -1)).toVar(), gy = proj(dFdy(P)).mul(vec2(1, -1)).toVar();
   const uv0 = proj(P).mul(vec2(1, -1)).toVar();
   // variante : la tuile est décalée par zones irrégulières, ce qui efface la répétition
-  const k = noise(uv0.mul(0.037)).r.mul(9).add(noiseAt(2).sub(0.5).mul(0.35)), kf = floor(k);
+  const k = noise(uv0.mul(0.037)).r.mul(9).add(noiseAt(2).sub(0.5).mul(0.12)), kf = floor(k);
   const uv = uv0.add(fract(sin(vec2(kf.mul(127.1), kf.mul(311.7))).mul(437.5453))).toVar();
   const get = (map, q) => texture(map, q).depth(int(id)).grad(gx, gy);
   const V = cameraPosition.sub(P), dist = V.length();
