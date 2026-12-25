@@ -218,6 +218,13 @@ Tests des circuits spatiaux (géométrie, adhérence, chutes, sauts, tour comple
 node tools/spatial/test.mjs
 ```
 
+Son (coupures, régimes moteur, présence des chocs, flammes et boost ; quelques secondes, `--wav DIR` pour écouter) :
+
+```bash
+node tools/feel/cuts.mjs
+node tools/feel/sounds.mjs
+```
+
 Essai de la VR sans casque (les deux yeux reçoivent-ils l'image ?) :
 
 ```bash
@@ -258,7 +265,7 @@ js/podModel.js        glisseurs ; js/raiders.js : pillards ; js/hazards.js : jet
 js/racer.js           physique du joueur, pilotage de l'IA ; js/race.js : déroulement de la course
 js/damage.js          systèmes, avaries, incendies, réparation
 js/camera.js          caméra ; js/feel/ : haptique, tampon d'entrées, courbes, audio synthétisé
-js/audio.js           mixage et scène sonore
+js/audio.js           scène sonore ; js/feel/audio/ : moteurs, bruitages, mixage, rendu des sons dans un worker
 js/input.js, touch.js commandes ; js/hud.js, ui.js : affichage et menus ; js/config.js : équilibrage et réglages
 tools/                précalcul (bake), textures, effets, tests et captures
 ```

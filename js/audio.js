@@ -2,9 +2,9 @@
 // musique adaptative. Ce fichier assemble les modules de js/feel/audio/ et garde l'interface publique du jeu.
 import { clamp } from './util.js';
 import { T } from './gfx/tier.js';
-import { Param, place } from './feel/audio/param.js';
-import { pinkNoise, grainLoop, misfireLoop, turbineHarmonics, ambienceLoop } from './feel/audio/dsp.js';
-import { EngineVoice, RivalVoice, AirVoice, shareVoices, updateOcclusion } from './feel/audio/engines.js';
+import { Param } from './feel/audio/param.js';
+import { Bank, loopKeys, preload } from './feel/audio/bank.js';
+import { EngineVoice, FlameVoice, RivalVoice, AirVoice, shareVoices, updateOcclusion } from './feel/audio/engines.js';
 import { Reverb, zoneAt } from './feel/audio/acoustics.js';
 import { Mixer, SfxPool } from './feel/audio/mixer.js';
 import { Music } from './feel/audio/music.js';
@@ -32,6 +32,7 @@ export class AudioSys {
     this.tick = 0;
     this._order = [];
     this.bindUI();
+    preload(); // synthèse dans un worker pendant que le joueur est au hangar
   }
 
   // ------------------------------------------------------------------ démarrage
@@ -47,7 +48,8 @@ export class AudioSys {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!external && !AC) return;
     let ctx;
-    try { ctx = external || new AC({ latencyHint: 'interactive' }); } catch (e) { return; } // sortie audio indisponible
+    // 40 ms de réserve au lieu du minimum : une image longue ou un coup de chaud ne vide plus la carte son
+    try { ctx = external || new AC({ latencyHint: 0.04 }); } catch (e) { return; } // sortie audio indisponible
     this.ctx = ctx;
     const lite = (this.lite = T.name === 'basse');
     const mx = (this.mixer = new Mixer(ctx));
@@ -55,25 +57,17 @@ export class AudioSys {
     this.masterP = new Param(mx.master.gain, 0.002);
     mx.setLevel('music', this.musicVolume * 2, 0);
 
-    const sr = lite ? 22050 : 32000;
-    const buf = (d, rate = sr) => { const b = ctx.createBuffer(1, d.length, rate); b.copyToChannel(d, 0); return b; };
-    const wave = (im) => ctx.createPeriodicWave(new Float32Array(im.length), im);
-    const curve = new Float32Array(1024);
-    for (let i = 0; i < 1024; i++) curve[i] = Math.tanh(((i / 1023) * 2 - 1) * 2.4) * 0.8;
-    const bank = (this.bank = {
-      pink: buf(pinkNoise(sr, 3, 3)), grain: buf(grainLoop(sr, 2.4, 21)), misfire: buf(misfireLoop(8000, 3.1, 8), 8000),
-      turbine: wave(turbineHarmonics(lite ? 14 : 28)), whine: wave(new Float32Array([0, 1, 0.35, 0.12, 0.22])), curve,
-    });
-
-    const eng = mx.bus.engine;
-    this.air = new AirVoice(ctx, bank, eng);
-    this.engines = [-1, 1].map((s) => new EngineVoice(ctx, bank, eng, s, lite));
+    const bank = (this.bank = new Bank(ctx, !!external));
+    if (external) for (const k of loopKeys()) bank.now(k);
+    const eng = mx.engineIn;
+    this.air = new AirVoice(ctx, bank, mx.bus.air);
+    this.engines = [-1, 1].map((s) => new EngineVoice(ctx, bank, eng, s));
+    this.flames = new FlameVoice(ctx, bank, eng, mx.bus.sfx);
     this.rivals = [];
-    this.pool = new SfxPool(ctx, mx, lite ? { hrtf: 0, voices3d: 4, voices2d: 4 } : T.touch ? { hrtf: 1, voices3d: 4, voices2d: 5 } : { hrtf: 3, voices3d: 4, voices2d: 6 });
+    this.pool = new SfxPool(ctx, mx, bank, lite ? 8 : 14);
     // réverbération : moteurs et effets passent par le lieu, pas l'interface ni la musique
-    this.reverb = new Reverb(ctx, mx.world, lite);
-    eng.connect(this.reverb.input);
-    mx.bus.sfx.connect(this.reverb.input);
+    this.reverb = new Reverb(ctx, bank, mx.world, lite);
+    for (const k of ['engine', 'air', 'sfx']) mx.bus[k].connect(this.reverb.input);
     this.music = new Music(ctx, mx.bus.music);
     this.buildAmbience();
 
@@ -82,10 +76,24 @@ export class AudioSys {
       document.addEventListener('visibilitychange', () => {
         if (document.hidden && this.ctx.state === 'running') { this.napping = true; this.ctx.suspend(); } else if (!document.hidden) this.wake();
       });
+      // certains navigateurs n'acceptent de relancer le son que pendant un geste : le premier venu suffit, commandes tactiles comprises
+      const poke = () => { if (this.running) this.wake(true); };
+      for (const k of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(k, poke, { capture: true, passive: true });
     }
   }
 
-  wake() { if (this.napping || this.ctx.state === 'interrupted') { this.napping = false; this.ctx.resume().catch(() => {}); } }
+  // Relance le son si le système l'a suspendu (notification, appel, changement de sortie audio, onglet caché).
+  // Appelé à chaque image en course : au plus deux essais par seconde.
+  wake(now = false) {
+    const s = this.ctx.state;
+    if (s === 'running' || s === 'closed' || !(this.running || this.napping)) return;
+    const n = performance.now();
+    if (!now && n - (this.wakeAt || 0) < 500) return;
+    this.wakeAt = n;
+    this.napping = false;
+    const p = this.ctx.resume();
+    if (p) p.catch(() => {});
+  }
 
   // Au hangar, plus rien ne joue : le contexte audio est mis en veille après quelques secondes (batterie).
   rest() {
@@ -98,11 +106,10 @@ export class AudioSys {
   buildAmbience() {
     const ctx = this.ctx;
     this.amb = [-1, 1].map((x) => {
-      const pn = ctx.createPanner(), g = ctx.createGain();
-      pn.panningModel = 'equalpower'; pn.rolloffFactor = 0;
+      const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(), g = ctx.createGain();
       g.gain.value = 0.8;
       g.connect(pn).connect(this.mixer.bus.ambience);
-      return { x, pn, g, gp: new Param(g.gain, 0.03), src: null };
+      return { x, pan: pn.pan && new Param(pn.pan, 0.02), g, gp: new Param(g.gain, 0.03), src: null };
     });
     this.ambId = null;
   }
@@ -110,15 +117,15 @@ export class AudioSys {
   loadAmbience(id) {
     if (this.ambId === id) return;
     this.ambId = id;
-    const sr = 22050, d = ambienceLoop(sr, this.lite ? 6 : 9, SOUNDSCAPE[id] || 'wind', 40);
-    const b = this.ctx.createBuffer(1, d.length, sr);
-    b.copyToChannel(d, 0);
-    this.amb.forEach((a, k) => {
-      if (a.src) { a.src.stop(); a.src.disconnect(); }
-      a.src = this.ctx.createBufferSource();
-      a.src.buffer = b; a.src.loop = true;
-      a.src.connect(a.g);
-      a.src.start(0, k * d.length / sr / 2); // décalage d'une demi-boucle : les deux côtés sont décorrélés
+    for (const a of this.amb) if (a.src) { a.src.stop(); a.src.disconnect(); a.src = null; }
+    this.bank.when(`amb:${SOUNDSCAPE[id] || 'wind'}:${this.lite ? 6 : 9}`, (b) => {
+      if (this.ambId !== id) return; // autre circuit choisi entre-temps
+      this.amb.forEach((a, k) => {
+        a.src = this.ctx.createBufferSource();
+        a.src.buffer = b; a.src.loop = true;
+        a.src.connect(a.g);
+        a.src.start(0, (k * b.duration) / 2); // décalage d'une demi-boucle : les deux côtés sont décorrélés
+      });
     });
     this.thunderT = SOUNDSCAPE[id] === 'rain' ? 6 : Infinity;
   }
@@ -150,9 +157,9 @@ export class AudioSys {
     if (!this.ctx) return;
     clearTimeout(this.restT);
     const t = this.ctx.currentTime;
-    // réserve de voix : au plus 5 adversaires audibles, dont les premiers en HRTF selon l'appareil
-    const max = this.lite ? 2 : T.touch ? 3 : 5, hrtf = this.lite ? 0 : T.touch ? 1 : 3;
-    while (this.rivals.length < Math.min(max, aiCount)) this.rivals.push(new RivalVoice(this.ctx, this.bank, this.mixer.bus.engine, this.rivals.length, this.rivals.length < hrtf));
+    // réserve de voix : au plus 5 adversaires audibles
+    const max = this.lite ? 2 : T.touch ? 3 : 5;
+    while (this.rivals.length < Math.min(max, aiCount)) this.rivals.push(new RivalVoice(this.ctx, this.bank, this.mixer.bus.engine, this.rivals.length));
     for (const v of this.rivals) { v.racer = v.next = null; v.G.to(0, t, 0.02); }
     if (this.track) {
       this.pool.track = this.track;
@@ -184,7 +191,6 @@ export class AudioSys {
     if (!this.ctx) return;
     this.wake();
     const t = this.ctx.currentTime;
-    this.pool.warm();
     if (paused) {
       this.silence();
       this.music.update(dt, t, this.race, true);
@@ -199,11 +205,7 @@ export class AudioSys {
     this.acc = 0;
     this.tick++;
 
-    const L = this.ctx.listener, { pos, fwd } = listener;
-    place(L, pos.x, pos.y, pos.z, t);
-    if (L.forwardX) {
-      L.forwardX.setTargetAtTime(fwd.x, t, 0.02); L.forwardY.setTargetAtTime(fwd.y, t, 0.02); L.forwardZ.setTargetAtTime(fwd.z, t, 0.02);
-    } else L.setOrientation(fwd.x, fwd.y, fwd.z, 0, 1, 0);
+    const { fwd } = listener;
 
     // lieu : zone de réverbération et position de l'auditeur sur la piste
     const tr = this.track;
@@ -218,7 +220,11 @@ export class AudioSys {
     const tunnel = zone === 'tunnel' || (zone === 'ice' && this.covered);
 
     for (const e of this.engines) e.update(dt, t, player, tunnel ? 1.18 : 1);
-    this.air.update(t, player, tunnel, tr ? tr.railed || !!tr.deck[player.hint] : false);
+    this.air.update(t, player, tunnel);
+    this.flames.update(dt, t, player, tr ? tr.railed || !!tr.deck[player.hint] : false);
+    if (this.boosting && !player.boost && !player.destroyed) this.play('boostOff');
+    this.boosting = player.boost && !player.destroyed;
+    this.pool.update(t);
 
     if (this.tick % 6 === 0 || this.tick < 3) shareVoices(this.rivals, ais, listener, this._order);
     // occlusion : une voix par passage, à tour de rôle
@@ -228,7 +234,7 @@ export class AudioSys {
     // ambiance : étouffée dans les tunnels, couverte par le vent relatif à grande vitesse
     const k = clamp(Math.abs(player.speed) / 200, 0, 1);
     for (const a of this.amb) {
-      place(a.pn, pos.x + a.x * 10, pos.y, pos.z, t);
+      if (a.pan) a.pan.to((-fwd.z * a.x * 0.8) / (Math.hypot(fwd.x, fwd.z) || 1), t, 0.05);
       a.gp.to((tunnel ? 0.12 : 0.8) * (1 - 0.45 * k), t, 0.3);
     }
     if ((this.thunderT -= dt) < 0) { this.thunderT = 9 + Math.random() * 16; this.pool.play('thunder', { pan: Math.random() * 1.6 - 0.8, rate: 0.8 + Math.random() * 0.3 }); }
@@ -251,20 +257,30 @@ export class AudioSys {
   boltImpact(pos) { this.play('boltImpact', { pos }); }
   // strong : 0..1 ; surface : rock | metal | ice | sand ; side : côté touché
   hit(strong = 0.5, surface = 'rock', side = 0) {
-    this.play(HIT[surface] || 'hitRock', { gain: clamp(0.35 + strong * 0.75, 0.3, 1.1), rate: 1.12 - strong * 0.24, pan: side * 0.45 });
-    if (strong > 0.4) this.duck(0.45 * strong, 0.12);
+    const pan = side * 0.45;
+    this.play(HIT[surface] || 'hitRock', { gain: clamp(0.45 + strong * 0.95, 0.4, 1.4), rate: 1.15 - strong * 0.3, pan });
+    // gros choc : la carlingue se froisse et les débris retombent
+    if (strong > 0.4) { this.play('crumple', { gain: 0.35 + 0.6 * strong, rate: 1.1 - 0.2 * strong, pan: pan * 1.4, delay: 0.05 }); this.duck(0.5 * strong, 0.14); }
   }
+  // choc d'un adversaire, entendu depuis sa position
+  crash(pos, strong, surface = 'rock') { this.play(HIT[surface] || 'hitRock', { pos, gain: 0.4 + 0.7 * strong, rate: 1.05 - 0.2 * strong, ref: 14 }); }
+  burn() { this.play('burn', { gain: 1.1 }); this.duck(0.3, 0.2); }
   land(strong, surface) {
-    this.play('landing', { gain: 0.35 + 0.75 * strong, rate: 1.1 - 0.2 * strong });
+    this.play('landing', { gain: 0.4 + 0.9 * strong, rate: 1.1 - 0.2 * strong });
     this.play(surface === 'metal' ? 'hitMetal' : surface === 'ice' || surface === 'snow' ? 'hitIce' : 'hitSand', { gain: 0.35 * strong });
   }
   laserHit() { this.play('laserHit'); this.duck(0.35, 0.15); }
-  explosion(pos) { this.play('explosion', { pos, gain: 1.3 }); this.duck(0.6, 0.45); }
+  // le mixage ne s'efface que devant une explosion proche : une épave à l'autre bout du circuit ne touche à rien
+  explosion(pos) {
+    const L = this.pool && this.pool.listener, far = L ? Math.hypot(pos.x - L.pos.x, pos.z - L.pos.z) : 0;
+    this.play('explosion', { pos, gain: 1.5, ref: 32 });
+    this.duck(0.6 * clamp(1 - far / 160, 0, 1), 0.4);
+  }
   whoosh() { this.play('whoosh'); }
   graze(side, speed) { this.play('graze', { pan: side * 0.8, rate: 0.8 + clamp(speed / 230, 0, 1) * 0.4 }); }
-  flameBurst(pos) { this.play('flame', { pos, gain: 1.1 }); }
+  flameBurst(pos) { this.play('flame', { pos, gain: 1.5, ref: 30 }); }
   splash(pos) { this.play('splash', { pos, gain: 1.1 }); }
-  boostOn() { this.play('boost'); }
+  boostOn() { this.play('boost', { gain: 1.25 }); this.duck(0.35, 0.3, DUCK_BACK); }
   click() { this.play('ratchet'); }
 
   // ------------------------------------------------------------------ interface
@@ -287,4 +303,4 @@ export class AudioSys {
     }, true);
   }
 }
-const DUCK_ALL = ['engine', 'ambience', 'music'], DUCK_MUSIC = ['music', 'engine'];
+const DUCK_ALL = ['engine', 'ambience', 'music'], DUCK_MUSIC = ['music'], DUCK_BACK = ['ambience', 'music'];

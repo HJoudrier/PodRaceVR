@@ -7,20 +7,13 @@ export class Param {
     this.v = param.value;
   }
   to(v, t, tau = 0.05) {
+    if (!Number.isFinite(v)) return; // une valeur invalide lèverait une exception et figerait la boucle de jeu
     if (Math.abs(v - this.v) <= this.eps * Math.max(Math.abs(v), Math.abs(this.v), 0.02)) return;
     this.v = v;
     this.p.setTargetAtTime(v, t, tau);
   }
 }
 
-// Position d'un AudioPanner ou d'un AudioListener, lissée (les vieux navigateurs n'ont que setPosition).
-export function place(node, x, y, z, t, tau = 0.02) {
-  if (node.positionX) {
-    node.positionX.setTargetAtTime(x, t, tau); node.positionY.setTargetAtTime(y, t, tau); node.positionZ.setTargetAtTime(z, t, tau);
-  } else node.setPosition(x, y, z);
-}
-export function placeNow(node, x, y, z, t) {
-  if (node.positionX) {
-    for (const [p, v] of [[node.positionX, x], [node.positionY, y], [node.positionZ, z]]) { p.cancelScheduledValues(t); p.setValueAtTime(v, t); }
-  } else node.setPosition(x, y, z);
-}
+// Paramètre recalculé tous les 128 échantillons (3 ms) au lieu de chacun : inaudible, et un filtre balayé coûte alors
+// trois fois moins cher.
+export function coarse(param) { try { param.automationRate = 'k-rate'; } catch (e) { /* vieux navigateur */ } }

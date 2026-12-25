@@ -235,7 +235,7 @@ export class Race {
       this.kick += side * force;
       this.hitStop(force);
       if (amount > 12) this.flashDamage = 0.5;
-    }
+    } else if (amount > 6 && racer.pos.distanceToSquared(this.player.pos) < 120 * 120) this.audio.crash(racer.pos, force, kind === 'racer' ? 'metal' : 'rock');
     this.checkDestroyed(racer);
   }
 
@@ -372,7 +372,7 @@ export class Race {
       this.cockpitHud.alert(msg);
       this.trauma(0.45);
       this.flashDamage = 0.5;
-      this.audio.hit(0.4, 'sand');
+      this.audio.burn();
       haptics.play('flame');
     }
     this.checkDestroyed(racer);

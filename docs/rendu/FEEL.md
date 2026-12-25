@@ -24,15 +24,15 @@ Paliers : « lite » = palier `basse` ; les autres dépendent de `T.touch`.
 | Écrasement et étirement | équivalent | `racer.js`, `camera.js` | tous | Une carrosserie métallique ne se déforme pas : c'est la suspension qui s'enfonce et le bras de caméra qui s'étire |
 | Anticipation | équivalent | `racer.js` | tous | Le pod se cabre à l'accélération et plonge au freinage ; le régime moteur monte avant la vitesse |
 | Prolongement du mouvement | runtime | `racer.js` `updateAttitude` | tous | Les réacteurs suivent la nacelle avec retard et dépassement (ressorts sous-amortis) |
-| Audio spatial | runtime | `js/feel/audio/engines.js`, `mixer.js` | tous | Adversaires et effets positionnés ; réserve de 5, 3 (tactile) ou 2 voix (lite) |
-| HRTF | runtime | idem | 3 voix ; 1 en tactile ; 0 en lite | Une voix HRTF le reste ; les adversaires proches sont répartis sur les voix disponibles, sans garantie d'obtenir une voix HRTF |
+| Audio spatial | runtime | `js/feel/audio/space.js`, `engines.js`, `mixer.js` | tous | Adversaires et effets positionnés : panoramique, distance, derrière plus sourd. Réserve de 5, 3 (tactile) ou 2 voix (lite) |
+| HRTF | non applicable | | | Retiré : chaque source mobile coûtait 1 à 2 % d'un cœur de serveur, de quoi affamer le fil audio d'un téléphone ou d'un casque (son qui se coupe) |
 | Occlusion / obstruction | runtime | `acoustics.js` `occlusion` | tous | Trois points du trajet projetés sur la piste : passe-bas et gain. Ne connaît que parois et tunnels, pas les rochers ni le décor |
-| Zones de réverbération | runtime | `acoustics.js` `Reverb` | tous | Plein air, forêt, canyon, ville, tunnel, glace ; fondu entre deux convolueurs |
+| Zones de réverbération | runtime | `acoustics.js` `Reverb` | tous | Plein air, forêt, canyon, ville, tunnel, glace ; un convolueur par lieu, préparé au départ et débranché quand il ne sert pas |
 | Réverbération par convolution | précalculé + runtime | `dsp.js` `impulse` | tous (0,9 s en lite) | Réponses générées au départ, pas des mesures de lieux réels |
 | Ambisonie | équivalent | `audio.js` `buildAmbience` | tous | Deux haut-parleurs virtuels à direction fixe dans le monde. Pas de vrai champ B : WebAudio n'a pas de décodeur et le gain serait inaudible ici |
-| Audio procédural | précalculé + runtime | `js/feel/audio/*` | tous | Aucun fichier son. Bruitages et granulation rendus une fois, moteurs synthétisés en direct. Pas d'AudioWorklet : les noeuds natifs suffisent et coûtent moins sur mobile |
+| Audio procédural | précalculé | `enginesynth.js`, `sfx.js`, `bank.js`, `worker.js` | tous | Aucun fichier son. Tout est rendu une fois, dans un worker : moteurs en cinq boucles par bande de régime, postcombustion, incendie, raclage, bruitages en plusieurs prises. En course, on ne fait que relire et doser |
 | Musique adaptative | précalculé + runtime | `music.js` | tous | 7 couches composées par circuit, rendues hors ligne, dosées selon vitesse, place, dernier tour, danger |
-| Mixage dynamique | runtime | `mixer.js` | tous | 5 bus, atténuation lors des gros sons, limiteur, écrêtage doux, voix à priorité |
+| Mixage dynamique | runtime | `mixer.js` | tous | 6 bus, atténuation lors des gros sons (moteurs : presque pas, et selon la distance), limiteur, écrêtage doux, voix à priorité |
 | Détection de la surface des pas | équivalent | `js/feel/surface.js` | tous | Surface survolée : souffle du coussin, réceptions et chocs. Table par circuit, joueur seulement |
 | Effet Doppler | runtime | `engines.js` `RivalVoice` | tous | Calculé (l'API native a été retirée) ; célérité 650 m/s, volontairement irréaliste |
 | Paysages sonores d'ambiance | précalculé | `dsp.js` `ambienceLoop` | tous | 10 boucles : vent, froid, pluie (avec tonnerre), lave, forêt, jungle, marais, océan, ville, spores |
@@ -57,9 +57,31 @@ de -1,9 à +1,1 %, IA de -0,9 à +0,6 %, toutes les IA terminent.
 Attention : le pilote automatique a lui aussi été adapté (il vise avec la direction du mouvement, glisse comprise). Avec l'ancien
 pilotage, la même physique donnait de -3,3 % à +3,1 % (moorvash hors tolérance de peu), un seul tirage par circuit.
 
-Audio hors ligne (`tools/feel/audio.mjs`, vraie course, 48 kHz) : aucune valeur invalide, aucun échantillon écrêté.
-Mixage complet sur oumzara, kaldrun et marlowai : crête maximale de -1,9 à -1,5 dBFS, RMS moyen de -16 dBFS (palier lite : crête -2,2 à -1,4, RMS de -17,6 à -17,9). Seuls, en course,
-sur oumzara : moteurs -17 dB, musique -23 dB, ambiance -29 dB. Ces mesures ne disent rien du timbre : personne n'a encore écouté le résultat.
+Audio hors ligne (`tools/feel/audio.mjs`, vraie course sur oumzara, 48 kHz) : aucune valeur invalide, aucun échantillon écrêté.
+Mixage : crête de -0,8 dBFS, RMS moyen de -13 dBFS. Seuls : moteurs -15 dB, effets -18 dB (-12 pendant un choc), musique -26 dB,
+ambiance -29 dB, air -35 dB. Ces mesures ne disent rien du timbre : il a été réglé au spectre, pas à l'oreille.
+
+## Le son qui se coupait
+
+Causes trouvées et corrigées (`tools/feel/cuts.mjs` échoue sur l'ancienne version, passe sur la nouvelle) :
+
+| Cause | Avant | Après |
+|---|---|---|
+| Fil audio surchargé (`PannerNode` mobiles, boucles muettes toujours lues) | 11,2 % d'un cœur de serveur | 3,4 % |
+| Réserve de la carte son au minimum | 10 ms | 40 ms |
+| Moteurs écrasés par toute explosion, même à l'autre bout du circuit | -9 dB | rien au loin, -2,4 dB de près |
+| Moteurs muets pendant une chute ou une destruction | 2 à 3 s | ils s'éteignent en râlant, puis redémarrent |
+| Contexte suspendu par le système (notification, sortie audio) | jamais relancé | relancé seul, ou au premier geste |
+| Réverbération calculée au changement de lieu | 15 à 27 ms de blocage | moins de 1 ms |
+
+Les sous-alimentations de la carte son n'ont pas pu être reproduites dans le conteneur de développement : le gain de marge est
+mesuré, son effet sur un téléphone ou un casque reste à confirmer.
+
+## Régime moteur
+
+`Regime` (`enginesynth.js`) : ralenti, coups de gaz à vide sur la grille, quatre étages de poussée (le régime grimpe, retombe,
+repart ; seuils dans `STAGES`), chute et pétarades quand on lâche les gaz, surrégime en boost et en l'air. Il pilote la cadence
+d'allumage (`firing`, 34 à 230 Hz), le fondu entre les boucles, le filtre et le sifflement de turbine.
 
 ## Demandes d'intégration (PIPE)
 
@@ -96,8 +118,8 @@ seg('Vibrations', 'haptics', [[true, 'Oui'], [false, 'Non']]);
 - Rien n'a été essayé sur téléphone, manette ou casque réels, ni écouté.
 - La grille de départ et les tests utilisent le pilote automatique, pas un joueur humain : l'agrément des commandes reste à juger.
 - Au départ d'une course, la musique arrive quelques instants après le reste (rendu asynchrone).
-- Bruitages, ambiance et réponses impulsionnelles sont calculés sur le fil principal : léger travail au départ, étalé pour les bruitages.
+- Sans worker (vieux navigateur), les sons sont calculés sur le fil principal, un à la fois.
 
 ## Outils
 
-`node tools/feel/test.mjs` (23 vérifications), `sounds.mjs` (chaque son isolé), `audio.mjs` (mixage), `laps.mjs` (temps au tour).
+`node tools/feel/test.mjs` (23 vérifications), `cuts.mjs` (coupures, régimes, présence des sons ; quelques secondes), `sounds.mjs` (chaque son isolé), `audio.mjs` (mixage), `laps.mjs` (temps au tour).

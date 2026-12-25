@@ -1,4 +1,4 @@
-// Synthèse hors ligne en JavaScript : bruits, boucles d'ambiance, granulation, réponses impulsionnelles.
+// Synthèse hors ligne en JavaScript : bruits, boucles d'ambiance, réponses impulsionnelles.
 // Fonctions pures (aucune API du navigateur) : testables dans Node, déterministes grâce à la graine.
 import { mulberry32, clamp } from '../../util.js';
 
@@ -54,25 +54,6 @@ export function pinkNoise(sr, dur, seed) {
   return d;
 }
 
-// Granulation précalculée du réacteur : combustion = grains de bruit filtré et de résonance à cadence
-// irrégulière. La boucle est ensuite relue plus ou moins vite selon le régime.
-export function grainLoop(sr, dur, seed, { rate = 62, tone = 420, rough = 0.5 } = {}) {
-  const rnd = mulberry32(seed), n = Math.floor(sr * dur), d = new Float32Array(n);
-  let t = 0;
-  while (t < dur) {
-    const at = Math.floor(t * sr), len = Math.floor(sr * (0.012 + rnd() * 0.02));
-    const f = (tone * (0.75 + rnd() * 0.6) * TAU) / sr, amp = 0.45 + rnd() * 0.55, nz = rough * (0.6 + rnd() * 0.6);
-    let lp = 0;
-    for (let i = 0; i < len; i++) {
-      const e = Math.exp((-5 * i) / len) * Math.min(1, i / 12);
-      lp += 0.35 * (rnd() * 2 - 1 - lp);
-      d[(at + i) % n] += amp * e * (Math.sin(i * f) * (1 - nz) + lp * nz * 2.2); // boucle : la fin déborde sur le début
-    }
-    t += (1 / rate) * (0.7 + rnd() * 0.6);
-  }
-  return normalize(d, 0.9);
-}
-
 // Ratés d'un moteur endommagé : signal de commande lent (0 = normal, -1 = coupure), relu en boucle.
 export function misfireLoop(sr, dur, seed) {
   const rnd = mulberry32(seed), n = Math.floor(sr * dur), d = new Float32Array(n);
@@ -85,18 +66,8 @@ export function misfireLoop(sr, dur, seed) {
   return d;
 }
 
-// Forme d'onde riche d'une turbine : harmoniques décroissantes avec deux formants (tuyère, carter).
-export function turbineHarmonics(n = 28, bright = 1) {
-  const im = new Float32Array(n);
-  for (let k = 1; k < n; k++) {
-    const form = 1 + 1.6 * Math.exp(-((k - 5) ** 2) / 3) + 1.1 * bright * Math.exp(-((k - 13) ** 2) / 8);
-    im[k] = (form / k ** 1.15) * (k % 3 === 0 ? 0.55 : 1);
-  }
-  return im;
-}
-
 // Réponse impulsionnelle stéréo d'un lieu : premières réflexions (échos des parois) puis queue diffuse dont
-// les aigus s'éteignent avant les graves. z : voir ZONES dans acoustics.js.
+// les aigus s'éteignent avant les graves. z : voir zones.js.
 export function impulse(sr, z, seed) {
   const rnd = mulberry32(seed), n = Math.floor(sr * z.dur), out = [new Float32Array(n), new Float32Array(n)];
   for (let ch = 0; ch < 2; ch++) {
