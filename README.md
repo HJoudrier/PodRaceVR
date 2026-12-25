@@ -198,6 +198,13 @@ Essai de la VR sans casque (les deux yeux reçoivent-ils l'image ?) :
 
 ```bash
 node tools/vr-test.mjs
+
+# Carrière : règles, glisseurs composés, parcours complet dans le navigateur, équilibre d'une ligue, VR
+node tools/career/test.mjs
+node tools/career/pods.mjs
+node tools/career/browser.mjs
+node tools/career/race.mjs --league 0
+node tools/vr-test.mjs vr carriere
 ```
 
 ## Architecture
