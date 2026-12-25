@@ -1,0 +1,27 @@
+{
+  "surfaces": {
+    "sable": { "id": "sandy_gravel_02", "size": 2048 },
+    "gravier": { "id": "coast_sand_01", "size": 2048 },
+    "terre": { "id": "damp_sand", "size": 2048 },
+    "craquele": { "id": "dry_ground_01", "size": 2048 },
+    "falaise": { "id": "cliff_side", "size": 2048 },
+    "roche": { "id": "rock_face_03", "size": 2048 },
+    "tole": { "id": "blue_metal_plate", "size": 1024 },
+    "rouille": { "id": "rusty_metal_04", "size": 1024 },
+    "beton": { "id": "concrete_floor_damaged_01", "size": 1024 }
+  },
+  "models": {
+    "falaise1": { "id": "namaqualand_cliff_01", "tris": [60000, 12000, 2000] },
+    "falaise2": { "id": "namaqualand_cliff_02", "tris": [80000, 14000, 2400] },
+    "rocher1": { "id": "namaqualand_boulder_02", "tris": [24000, 4000, 700] },
+    "rocher2": { "id": "namaqualand_boulder_03", "tris": [24000, 4000, 700] },
+    "rocher3": { "id": "namaqualand_boulder_05", "tris": [24000, 4000, 700] },
+    "rocher4": { "id": "namaqualand_boulder_06", "tris": [24000, 4000, 700] },
+    "cailloux": { "id": "namaqualand_stones_01", "tris": [9000, 1500, 300] },
+    "arbre": { "id": "quiver_tree_01", "tris": [90000, 20000, 4000] },
+    "tronc": { "id": "dead_quiver_trunk", "tris": [16000, 3000, 600] },
+    "succulente": { "id": "cheiridopsis_succulent", "tris": [30000, 6000, 1200] },
+    "buisson": { "id": "wild_rooibos_bush", "tris": [60000, 14000, 3000] },
+    "branches": { "id": "dry_branches_medium_01", "tris": [16000, 4000, 900] }
+  }
+}

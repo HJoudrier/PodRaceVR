@@ -1,0 +1,31 @@
+// Fichier généré par tools/textures/generer.py : ne pas modifier à la main.
+// moy : albédo moyen linéaire ; rug : rugosité moyenne ; h : hauteur moyenne ; taille : mètres par répétition ;
+// amp : relief (m) ; metal : [base, seuil de hauteur peinture, seuil métal] (métallicité lue dans la hauteur).
+export const LAYERS = {
+  sand: { i: 0, moy: [0.6156, 0.3997, 0.2001], rug: 0.897, h: 0.422, taille: 2.5, amp: 0.035, metal: [0, 0, 0] },
+  sandRipple: { i: 1, moy: [0.6191, 0.3974, 0.1914], rug: 0.88, h: 0.427, taille: 2.5, amp: 0.055, metal: [0, 0, 0] },
+  rock: { i: 2, moy: [0.3115, 0.2357, 0.1715], rug: 0.825, h: 0.527, taille: 4.0, amp: 0.55, metal: [0, 0, 0] },
+  rockStrata: { i: 3, moy: [0.4523, 0.2239, 0.1135], rug: 0.851, h: 0.543, taille: 6.0, amp: 0.75, metal: [0, 0, 0] },
+  cliff: { i: 4, moy: [0.2598, 0.217, 0.1641], rug: 0.834, h: 0.528, taille: 7.0, amp: 0.95, metal: [0, 0, 0] },
+  gravel: { i: 5, moy: [0.2042, 0.1671, 0.129], rug: 0.836, h: 0.331, taille: 1.6, amp: 0.05, metal: [0, 0, 0] },
+  snow: { i: 6, moy: [0.7799, 0.8282, 0.8883], rug: 0.716, h: 0.433, taille: 3.5, amp: 0.09, metal: [0, 0, 0] },
+  ice: { i: 7, moy: [0.4547, 0.6414, 0.7637], rug: 0.213, h: 0.592, taille: 3.5, amp: 0.05, metal: [0, 0, 0] },
+  lava: { i: 8, moy: [0.1055, 0.0451, 0.0341], rug: 0.73, h: 0.575, taille: 5.0, amp: 0.22, metal: [0, 0, 0] },
+  grass: { i: 9, moy: [0.1511, 0.2374, 0.0425], rug: 0.71, h: 0.657, taille: 1.6, amp: 0.09, metal: [0, 0, 0] },
+  moss: { i: 10, moy: [0.1056, 0.1549, 0.0247], rug: 0.878, h: 0.645, taille: 1.6, amp: 0.06, metal: [0, 0, 0] },
+  mud: { i: 11, moy: [0.1175, 0.0701, 0.0371], rug: 0.745, h: 0.38, taille: 3.0, amp: 0.05, metal: [0, 0, 0] },
+  bark: { i: 12, moy: [0.1132, 0.065, 0.0357], rug: 0.9, h: 0.521, taille: 1.4, amp: 0.07, metal: [0, 0, 0] },
+  wood: { i: 13, moy: [0.226, 0.1381, 0.0775], rug: 0.744, h: 0.815, taille: 1.4, amp: 0.016, metal: [0, 0, 0] },
+  leaf: { i: 14, moy: [0.1129, 0.2191, 0.0324], rug: 0.559, h: 0.693, taille: 1.6, amp: 0.12, metal: [0, 0, 0] },
+  concrete: { i: 15, moy: [0.3173, 0.2953, 0.2572], rug: 0.792, h: 0.856, taille: 4.0, amp: 0.02, metal: [0, 0, 0] },
+  asphalt: { i: 16, moy: [0.078, 0.0741, 0.0726], rug: 0.832, h: 0.642, taille: 2.5, amp: 0.012, metal: [0, 0, 0] },
+  metal: { i: 17, moy: [0.5115, 0.5204, 0.528], rug: 0.341, h: 0.542, taille: 1.0, amp: 0.0022, metal: [1, 0, 0] },
+  metalPainted: { i: 18, moy: [0.6282, 0.6222, 0.6024], rug: 0.399, h: 0.791, taille: 1.6, amp: 0.0035, metal: [0, 0.45, 0.25] },
+  metalRusty: { i: 19, moy: [0.2618, 0.1475, 0.1137], rug: 0.688, h: 0.48, taille: 1.8, amp: 0.006, metal: [0, 0.5, 0.3] },
+  rubber: { i: 20, moy: [0.0358, 0.0348, 0.0344], rug: 0.74, h: 0.546, taille: 0.8, amp: 0.002, metal: [0, 0, 0] },
+  leather: { i: 21, moy: [0.155, 0.0614, 0.0256], rug: 0.598, h: 0.61, taille: 0.7, amp: 0.0035, metal: [0, 0, 0] },
+  fabric: { i: 22, moy: [0.4265, 0.3657, 0.2766], rug: 0.903, h: 0.548, taille: 0.5, amp: 0.0035, metal: [0, 0, 0] },
+  crystal: { i: 23, moy: [0.5536, 0.6533, 0.7243], rug: 0.219, h: 0.471, taille: 2.0, amp: 0.16, metal: [0, 0, 0] },
+  salt: { i: 24, moy: [0.781, 0.725, 0.638], rug: 0.703, h: 0.27, taille: 4.0, amp: 0.06, metal: [0, 0, 0] },
+  clay: { i: 25, moy: [0.472, 0.2612, 0.135], rug: 0.863, h: 0.673, taille: 3.0, amp: 0.035, metal: [0, 0, 0] },
+};
