@@ -172,7 +172,7 @@ export async function start(renderer, gpuErrors) {
   window.addEventListener('resize', resize);
   post = buildPost(renderer, scene, camera, tier);
   const photo = new PhotoUI(renderer, post, camera, world, () => { mode = 'paused'; hud.show(true); $('pause').classList.remove('hidden'); });
-  const openPhoto = () => { if (mode !== 'paused') return; $('pause').classList.add('hidden'); hud.show(false); post.u.blur.value = post.u.flash.value.w = 0; photo.subjects = race.racers.map((r) => r.model.root); mode = 'photo'; photo.open(scene); };
+  const openPhoto = () => { if (mode !== 'paused') return; $('pause').classList.add('hidden'); hud.show(false); post.u.blur.value = post.u.flash.value.w = 0; photo.subjects = race.racers.map((r) => r.model.root); mode = 'photo'; governor.reset(); resize(); photo.open(scene); };
   const btn = document.createElement('button'); btn.id = 'btn-photo'; btn.className = 'big alt'; btn.textContent = 'Mode photo'; btn.onclick = openPhoto; $('btn-restart').after(btn);
   goMenu(); step(0);
   await progress(0.85, 'Compilation des shaders'); post.render();

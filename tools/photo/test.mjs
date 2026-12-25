@@ -69,6 +69,16 @@ tests.photo = () => quick({}, async (b) => {
   assert.ok(r.same, 'la course ou la caméra a bougé'); assert.equal(r.mode, 'paused'); assert.ok(!r.bad); assert.ok(r.gap[1] < r.gap[0] * 0.5, `écart ${r.gap}`); assert.deepEqual(await errorsOf(b), []);
   return `écart entre échantillons ${r.gap.map((v) => v.toFixed(4)).join(' -> ')}`;
 });
+// Mode photo : touches repérées par leur place (Q d'un clavier français = KeyA), et fenêtre redimensionnée en cours d'accumulation
+tests.photoCommandes = () => quick({}, async (b) => {
+  await b.ready(50);
+  const move = (code) => b.page.evaluate((c) => { const P = window.__photo, q = P.camera, a = q.position.clone(); dispatchEvent(new KeyboardEvent('keydown', { code: c })); P.photo.update(0.1); dispatchEvent(new KeyboardEvent('keyup', { code: c })); const d = q.position.clone().sub(a).applyQuaternion(q.quaternion.clone().invert()); return [d.x, d.y, d.z].map((v) => Math.sign(Math.round(v * 100)) + 0); }, code);
+  await b.page.evaluate(() => { const P = window.__photo; P.beginRace(); P.sim(5); P.step(1 / 60); P.pause(); P.openPhoto(); });
+  assert.deepEqual(await move('KeyW'), [0, 0, -1]); assert.deepEqual(await move('KeyA'), [-1, 0, 0]); assert.deepEqual(await move('KeyD'), [1, 0, 0]); assert.deepEqual(await move('KeyE'), [0, 1, 0]); assert.deepEqual(await move('KeyQ'), [0, -1, 0]);
+  await b.page.setViewportSize({ width: 480, height: 270 }); await b.page.waitForTimeout(300);
+  const r = await b.page.evaluate(() => { const P = window.__photo, M = P.photo.mode; P.photo.update(0); return { acc: [M.acc[0].width, M.acc[0].height], cv: [P.renderer.domElement.width, P.renderer.domElement.height] }; });
+  assert.deepEqual(r.acc, r.cv); assert.deepEqual(await errorsOf(b), []);
+});
 // Fenêtre redimensionnée, réduite à presque rien puis très grande
 tests.taille = () => quick({}, async (b) => {
   await b.ready(50);

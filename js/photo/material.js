@@ -1,7 +1,7 @@
 // Fabrique de matériaux photoréalistes : traduit les appels du jeu (toon, pbr, geoMat, rockMaterial...) en matériaux physiques TSL
 // nourris de surfaces scannées. Les couleurs du circuit ne font que teinter les scans, elles ne les remplacent pas.
 import * as THREE from 'three';
-import { Fn, attribute, vertexColor, uniform, texture, uv, float, vec2, vec3, positionWorld, normalWorldGeometry, positionLocal, normalLocal, smoothstep, mix, abs, max, min, clamp, step, sin, cos, normalize, instanceColor, materialColor, faceDirection, saturate } from 'three/tsl';
+import { Fn, attribute, vertexColor, uniform, texture, uv, float, vec2, vec3, positionWorld, cameraPosition, normalWorldGeometry, positionLocal, normalLocal, smoothstep, mix, abs, max, min, clamp, step, sin, cos, normalize, instanceColor, materialColor, faceDirection, saturate } from 'three/tsl';
 import { G } from '../gfx/shared.js';
 import { T } from '../gfx/tier.js';
 import { Standard, Physical, makeProbe } from './light.js';
@@ -119,7 +119,7 @@ export function windSway(m, sway = 1) {
 export function cloth(m) {
   const a = attribute('aWind', 'vec3'), cw = uTime.mul(5.5).sub(a.y.mul(7)).add(a.x.mul(6.283)), ca = a.y.mul(uWind.z.add(0.35));
   m.positionNode = positionLocal.add(normalLocal.mul(sin(cw).mul(ca).mul(0.45))).add(vec3(0, sin(cw.mul(0.6)).mul(ca).mul(0.12), 0));
-  const weave = sin(P.x.add(P.z).mul(260)).mul(sin(P.y.mul(260))).mul(smoothstep(14, 4, P.distance(vec3(0)).mul(0).add(1))).mul(0.06);
+  const weave = sin(P.x.add(P.z).mul(260)).mul(sin(P.y.mul(260))).mul(smoothstep(9, 3, P.distance(cameraPosition))).mul(0.06);
   m.colorNode = vertexColor().rgb.mul(mix(0.72, 1.06, noise(P.xz.add(P.y).mul(0.11)).r)).mul(weave.add(1));
   m.roughnessNode = float(0.92);
   m.normalNode = toView(normalize(N.add(vec3(0, 0.35, 0).add(N.zyx.mul(vec3(0.6, 0, -0.6))).mul(cos(cw).mul(ca))))).mul(faceDirection);

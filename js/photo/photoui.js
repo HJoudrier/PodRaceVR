@@ -19,6 +19,7 @@ export class PhotoUI {
     on(this.fov, 'input', () => { camera.fov = +this.fov.value; camera.updateProjectionMatrix(); this.mode.reset(); });
     on(this.ap, 'input', () => { this.mode.aperture = (this.ap.value / 100) ** 2 * 0.6; this.mode.reset(); });
     q('save').onclick = () => { this.saving = true; }; q('close').onclick = () => this.close();
+    for (const i of [this.fov, this.ap]) i.addEventListener('change', () => i.blur());       // les flèches reviennent à la caméra
     let drag = null;
     on(cv, 'pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; cv.setPointerCapture(e.pointerId); });
     on(cv, 'pointermove', (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 4) return; const k = (camera.fov / 60) * 0.003; drag = { x: e.clientX, y: e.clientY, moved: true }; this.look.yaw += dx * k; this.look.pitch = THREE.MathUtils.clamp(this.look.pitch + dy * k, -1.5, 1.5); this.aim(); });
@@ -47,7 +48,8 @@ export class PhotoUI {
     this.mode.focus = hit; this.mode.reset();
   }
   update(dt) {
-    const k = this.keys, v = new THREE.Vector3((k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyQ') || k.has('ArrowLeft') ? 1 : 0), (k.has('KeyE') ? 1 : 0) - (k.has('KeyA') ? 1 : 0), (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyZ') || k.has('KeyW') || k.has('ArrowUp') ? 1 : 0));
+    // touches repérées par leur place : ZQSD d'un clavier français, WASD d'un clavier anglais
+    const k = this.keys, v = new THREE.Vector3((k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0), (k.has('KeyE') ? 1 : 0) - (k.has('KeyQ') ? 1 : 0), (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0));
     if (v.lengthSq()) { this.camera.position.addScaledVector(v.applyQuaternion(this.camera.quaternion), dt * (k.has('ShiftLeft') ? 40 : 10)); this.camera.updateMatrixWorld(true); this.mode.reset(); }
     this.mode.sample();
     this.out.textContent = `${this.mode.count} / ${this.mode.max} échantillons`;

@@ -25,6 +25,7 @@ export class PhotoMode {
 
   sample() {
     const { renderer: r, camera: c } = this, i = ++this.count, [w, h] = this.size, P = c.projectionMatrix.clone(), M = c.matrixWorld.clone(), d = new THREE.Vector2();
+    if (r.domElement.width !== w || r.domElement.height !== h) { this.start(); return this.sample(); }      // fenêtre redimensionnée
     if (i > this.max) { this.count = this.max; return false; }
     // sous-pixel (répartition gaussienne tronquée : contours nets, sans escalier) puis objectif : la caméra se déplace, le plan de netteté reste fixe
     const jx = halton(i, 2) - 0.5, jy = halton(i, 3) - 0.5; disc(i, 5, 7, d).multiplyScalar(this.aperture * 0.5);
