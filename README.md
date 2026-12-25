@@ -154,6 +154,12 @@ La résolution s'ajuste seule pour tenir la cadence. Options d'adresse : `?perf`
 Le statut de chaque technique est dans [docs/rendu/LISTE.md](docs/rendu/LISTE.md), les règles communes dans
 [docs/rendu/CONTRAT.md](docs/rendu/CONTRAT.md).
 
+### Mode photoréaliste (ordinateur avec carte graphique)
+
+`photo.html` est une version à part, en WebGPU : surfaces et rochers scannés, rebonds et reflets en direct, mode photo en pause.
+Le lien apparaît dans le hangar quand le navigateur en est capable. Un seul circuit pour l'instant, Oumzara. Détails et limites :
+[docs/rendu/PHOTO.md](docs/rendu/PHOTO.md).
+
 ### Outils (Node 22 ; Python 3 et numpy pour les textures)
 
 Après toute modification d'un tracé, d'un thème, du relief ou d'un décor, recalculer l'éclairage (environ 30 s par circuit sur 4 cœurs) :
@@ -195,6 +201,7 @@ js/gfx/fx/            glisseurs, pilotes, flammes, particules, débris
 js/gfx/post/          pipeline HDR, tone mapping, résolution dynamique, panneau ?perf
 js/gfx/shadows.js     ombres dynamiques (cascades, capsules)
 js/gfx/lights.js      réserve de lumières dynamiques
+js/photo/             mode photoréaliste (photo.html), moteur WebGPU dans lib/photo/
 js/world/             ciel, eau, terrain, répartition des décors, zone de départ
 js/track.js           spline, géométrie de la piste et des falaises, requêtes de position
 js/sections.js        tunnels et souterrains

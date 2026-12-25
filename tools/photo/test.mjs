@@ -75,6 +75,19 @@ tests.taille = () => quick({}, async (b) => {
   for (const [w, h] of [[640, 360], [2, 2], [1600, 900]]) { await b.page.setViewportSize({ width: w, height: h }); await b.page.evaluate(() => new Promise((r) => setTimeout(r, 200)).then(() => { window.__photo.step(0); window.__photo.post.render(); })); }
   assert.deepEqual(await errorsOf(b), []);
 });
+// Ce qui est dessiné dans le canevas affiché est bien l'image du jeu (les captures, elles, passent par une cible interne)
+tests.ecran = () => quick({}, async (b) => {
+  await b.ready(50);
+  const r = await b.page.evaluate(async () => {
+    const P = window.__photo, cv = P.renderer.domElement, mean = (d) => { const s = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) s[k] += (d[i + k] * 4) / d.length; return s; };
+    const inner = mean((await P.shot(2)).px), blob = await new Promise((ok) => { P.step(0); P.post.render(); cv.toBlob(ok); }), g = new OffscreenCanvas(cv.width, cv.height).getContext('2d');
+    g.drawImage(await createImageBitmap(blob), 0, 0); const d = g.getImageData(0, 0, cv.width, cv.height).data, half = d.length / 2;
+    return { inner, seen: mean(d), top: mean(d.subarray(0, half)), low: mean(d.subarray(half)) };
+  });
+  for (let k = 0; k < 3; k++) assert.ok(Math.abs(r.inner[k] - r.seen[k]) < 6, `interne ${r.inner} écran ${r.seen}`);
+  assert.ok(r.top[2] > r.low[2] + 15, 'le ciel doit être en haut');
+  return `moyenne ${r.seen.map((v) => v.toFixed(0))}`;
+});
 // Menu : trois niveaux, options du casque retirées, cadence adaptée quand la carte peine
 tests.menu = () => quick({}, async (b) => {
   await b.ready(50);
