@@ -20,7 +20,7 @@ export function adaptMenu(level) {
   for (const g of document.querySelectorAll('#race-opts .opt-group')) if (/Téléphone|virtuelle/.test(g.firstElementChild.textContent)) g.remove();
   $('btn-vr').remove(); $('btn-tracks').remove();
   const c = $('track-current'); c.onclick = c.onkeydown = null; c.removeAttribute('role'); c.removeAttribute('tabindex'); c.removeAttribute('aria-label');
-  const a = $('btn-photo-mode'); a.href = 'index.html'; a.textContent = 'Version classique (16 circuits)'; a.classList.remove('hidden');
+  const a = $('btn-photo-mode'); a.href = 'index.html'; a.textContent = 'Version classique (22 circuits)'; a.classList.remove('hidden');
   $('vr-note').textContent = 'Changer de niveau recharge la page.';
 }
 

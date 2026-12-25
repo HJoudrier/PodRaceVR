@@ -14,10 +14,6 @@ import { reflections } from '../gfx/atmosphere/ibl.js';
 export function buildSky(env) {
   const th = env.theme, a = atmosphere(th), sun = sunLight(th), sh = skySH(th), hemi = hemisphere(th);
   installFog();
-  if (th.fill) { // lumière d'appoint diffuse (lueur d'une géante, d'un abysse) : part de l'éclairement du soleil, dans toutes les directions
-    const c = new THREE.Color(th.fill.color), k = th.fill.k * Math.max(...sun.color);
-    [c.r, c.g, c.b].forEach((v, q) => { sh[0][q] += 1.128 * k * v; hemi.up[q] += k * v; hemi.down[q] += k * v; });
-  }
   // uniforms partagés : soleil, ciel, état des surfaces, vent
   G.uSunDir.value.set(...sun.dir);
   G.uSunColor.value.setRGB(...sun.color);

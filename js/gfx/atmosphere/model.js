@@ -271,13 +271,23 @@ export function skySH(theme) {
       for (let k = 0; k < 9; k++) for (let q = 0; q < 3; q++) sh[k][q] += T[o + q] * b[k] * dw;
     }
   }
+  const f = fillLight(theme);
+  for (let q = 0; q < 3; q++) sh[0][q] += (f[q] / PI) * 4 * PI * 0.282095;
   return sh;
+}
+
+// Lumière d'appoint (theme.fill : lueur d'une géante gazeuse, d'un abysse) : éclairement reçu de toutes parts, en part de celui
+// du soleil. N'éclaire que les surfaces ; le ciel affiché n'en tient pas compte.
+export function fillLight(theme) {
+  if (!theme.fill) return [0, 0, 0];
+  const k = theme.fill.k * Math.max(...sunLight(theme).color);
+  return hexToLinear(theme.fill.color).map((v) => v * k);
 }
 
 // Éclairement reçu par une surface horizontale tournée vers le haut / le bas (lumière hémisphérique de repli).
 export function hemisphere(theme) {
-  const a = atmosphere(theme);
-  return { up: a.skyDown.slice(), down: a.albedo.map((v, q) => v * (a.skyDown[q] + a.sun[q] * Math.max(0, a.dir[1]))) };
+  const a = atmosphere(theme), f = fillLight(theme);
+  return { up: a.skyDown.map((v, q) => v + f[q]), down: a.albedo.map((v, q) => v * (a.skyDown[q] + a.sun[q] * Math.max(0, a.dir[1])) + f[q]) };
 }
 
 // Couleur du ciel à l'horizon en fonction de l'azimut, ajustée par moindres carrés sur la base

@@ -10,6 +10,7 @@ import { clamp, lerp, mulberry32, noise1, smoothstep } from '../util.js';
 import { buildFalls } from './cliff.js';
 
 const PI2 = Math.PI * 2;
+const lite = () => T.name === 'basse' || T.name === 'vr'; // paliers comptés en triangles
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 const TONE = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
@@ -74,7 +75,7 @@ function spireGeometry(seed, detail = 14) {
 
 // ------------------------------------------------------------------- Nerevoss : l'abysse
 function abyss(P) {
-  const t = P.track, rnd = mulberry32(9), floor = t.elevated.floorY, lod = T.name === 'basse' ? 0.5 : 1;
+  const t = P.track, rnd = mulberry32(9), floor = t.elevated.floorY, lod = T.name === 'basse' ? 0.4 : lite() ? 0.65 : 1;
   // l'eau elle-même : remplace le ciel ; puits de lumière tombant de la surface, noir en dessous
   const water = P.add(new THREE.SphereGeometry(4000, 32, 20), fx({
     side: THREE.BackSide, depthWrite: false, fog: false,
@@ -85,12 +86,12 @@ function abyss(P) {
   P.ticks.push((_, dt, eye) => water.position.copy(eye));
   // monts sous-marins et cheminées
   const rock = toon({ color: 0x3a5058, layer: 'rock', mapping: 'triplanar' }), sp = P.span();
-  for (let v = 0; v < 2; v++) P.many(spireGeometry(v * 7 + 1), rock, 34, (k, M) => {
+  for (let v = 0; v < 2; v++) P.many(spireGeometry(v * 7 + 1, lite() ? 8 : 14), rock, 34, (k, M) => {
     let x, z, r, g = 0; do { x = lerp(sp.x0 - 420, sp.x1 + 420, rnd()); z = lerp(sp.z0 - 420, sp.z1 + 420, rnd()); r = 34 + rnd() * 70; } while (P.clear(x, z) < r * 1.3 + 46 && g++ < 40);
     return place(M, x, floor - 4, z, rnd() * 6, r, g > 39 ? 40 : 90 + rnd() * 330, r * (0.8 + rnd() * 0.4));
   });
   // forêt de tiges luminescentes sur les monts et le fond
-  const n = Math.round(900 * lod), stalk = new THREE.CylinderGeometry(0.35, 0.8, 1, 5, 7).translate(0, 0.5, 0), I = [];
+  const n = Math.round(900 * lod), stalk = new THREE.CylinderGeometry(0.35, 0.8, 1, 4, 5, true).translate(0, 0.5, 0), I = [];
   for (let k = 0; k < n; k++) I.push(rnd(), 0.4 + rnd(), rnd() * 6, rnd());
   P.many(instanced(stalk, I), fx({
     vert: 'float s = p.y * p.y * 7.0; p.x += sin(uTime * 0.8 + aI.z + p.y * 2.0) * s; p.z += cos(uTime * 0.6 + aI.z) * s; ',
@@ -98,7 +99,7 @@ function abyss(P) {
   }), n, (k, M) => { const i = Math.floor(rnd() * t.N), lat = (rnd() < 0.5 ? -1 : 1) * (8 + rnd() * 170), h = 20 + rnd() * 70; return place(M, t.px[i] + t.rx[i] * lat, floor, t.pz[i] + t.rz[i] * lat, rnd() * 6, 1 + rnd() * 1.6, h); });
   // méduses
   const jn = Math.round(120 * lod), prof = []; for (let a = 0; a <= 10; a++) { const u = (a / 10) * 1.9; prof.push(new THREE.Vector2(Math.sin(u) * (1 + 0.1 * u), Math.cos(u) * 0.85)); }
-  const bell = new THREE.LatheGeometry(prof, 18), legs = Array.from({ length: 7 }, (_, k) => new THREE.PlaneGeometry(0.12, 4.4, 1, 10).translate(0, -2.3, 0).rotateY(k).translate(Math.cos(k * 0.9) * 0.62, 0, Math.sin(k * 0.9) * 0.62));
+  const bell = new THREE.LatheGeometry(prof, lite() ? 10 : 18), legs = Array.from({ length: lite() ? 4 : 7 }, (_, k) => new THREE.PlaneGeometry(0.12, 4.4, 1, lite() ? 6 : 10).translate(0, -2.3, 0).rotateY(k).translate(Math.cos(k * 0.9) * 0.62, 0, Math.sin(k * 0.9) * 0.62));
   const jelly = mergeUV([bell, ...legs]), J = [], jp = [];
   for (let k = 0; k < jn; k++) { J.push(rnd(), 0.6 + rnd() * 0.8, rnd() * 6.28, 0); const i = Math.floor(rnd() * t.N), a = rnd() * PI2, d = 30 + rnd() * 90; jp.push([t.px[i] + t.rx[i] * Math.cos(a) * d, t.py[i] + Math.sin(a) * d + 20, t.pz[i] + t.rz[i] * Math.cos(a) * d, 3 + rnd() * rnd() * 11]); }
   const jm = P.many(instanced(jelly, J), fx({
@@ -165,7 +166,7 @@ function orbit(P) {
   const t = P.track, rnd = mulberry32(21), A = 0xc4ccd6, B = 0x7a8494, C = 0xd08a3a;
   // station : grande roue habitée qui tourne au centre du ruban, moyeu, panneaux solaires
   const wheel = new THREE.Group(), R = 205, S = [], L = [];
-  S.push(paint(new THREE.TorusGeometry(R, 15, 12, 96), A), paint(new THREE.TorusGeometry(R + 13, 4, 8, 96), B), paint(new THREE.TorusGeometry(R * 0.55, 6, 10, 72), B));
+  S.push(paint(new THREE.TorusGeometry(R, 15, 12, lite() ? 60 : 96), A), paint(new THREE.TorusGeometry(R + 13, 4, 8, 96), B), paint(new THREE.TorusGeometry(R * 0.55, 6, 10, 72), B));
   for (let k = 0; k < 6; k++) { const g = (k / 6) * PI2, put = (q) => q.rotateZ(g); S.push(put(paint(new THREE.CylinderGeometry(5, 7, R, 10).translate(0, R / 2, 0), k % 2 ? A : B)), put(paint(box(30, 26, 40, 0, R, 0), k % 2 ? C : B)), put(paint(box(13, 40, 18, 0, R * 0.55, 0), A))); }
   for (let k = 0; k < 220; k++) { const g = rnd() * PI2, z = rnd() < 0.5 ? 15.1 : -15.1, a = (rnd() - 0.5) * 12; L.push(box(3 + rnd() * 6, 1.2, 0.5, 0, 0, 0).translate(0, R + a, z * Math.sqrt(Math.max(0.05, 1 - (a / 15) ** 2))).rotateZ(g)); }
   wheel.add(new THREE.Mesh(mergeColored(S), P.steel()), new THREE.Mesh(mergeColored(L), P.glow(0xffd9a0, 2.6)));
@@ -176,18 +177,23 @@ function orbit(P) {
   tilt.add(new THREE.Mesh(mergeColored(H), P.steel()), new THREE.Mesh(mergeColored(HL), P.glow(0x9fd8ff, 2.6)));
   P.ticks.push((time) => { wheel.rotation.z = time * 0.05; });
   // ceinture d'astéroïdes
-  const rock = toon({ color: 0x8a8078, layer: 'rock', mapping: 'triplanar' }), g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position;
+  const rock = toon({ color: 0x8a8078, layer: 'rock', mapping: 'triplanar' });
+  const boulder = (detail) => {
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.85 + 0.3 * noise1(x * 1.9 + z + 3) + 0.22 * noise1(y * 2.7 + x) + 0.1 * noise1(z * 7 + y * 5); p.setXYZ(i, x * k * 1.25, y * k * 0.85, z * k); }
-  g.computeVertexNormals();
-  const n = T.name === 'basse' ? 110 : 240, list = [];
+  g.computeVertexNormals(); return g;
+  };
+  const n = T.name === 'basse' ? 110 : lite() ? 170 : 240, big = 40, list = [];
   for (let k = 0; k < n; k++) {
     const a = rnd() * PI2; let r, y, s, x, z, e = 0;
     do { r = 260 + rnd() * rnd() * 1900; y = 90 + (rnd() - 0.5) * 620; s = 5 + rnd() ** 3 * 62; x = Math.cos(a) * r; z = Math.sin(a) * r; } while (P.clear(x, z) < s * 1.4 + 60 && Math.abs(y - 90) < 200 + s && e++ < 30);
     list.push({ x, y: e > 29 ? y + 400 : y, z, s, a: rnd() * 6, w: (rnd() - 0.5) * 0.12 });
   }
-  const M = new THREE.Matrix4(), am = P.many(g, rock, n, (k, m) => place(m, list[k].x, list[k].y, list[k].z, list[k].a, list[k].s), true);
+  list.sort((a, b) => b.s - a.s); // les plus gros en maillage fin
+  const M = new THREE.Matrix4(), at = (o, m, w = 0) => place(m, o.x, o.y, o.z, o.a + w, o.s, o.s, o.s, w * 0.7);
+  const am = [[0, big, lite() ? 2 : 3], [big, n, lite() ? 1 : 2]].map(([a, b, d]) => ({ a, b, m: P.many(boulder(d), rock, b - a, (k, m) => at(list[a + k], m), true) }));
   let turn = 0;
-  P.ticks.push((time) => { for (let j = 0; j < 24; j++) { const k = turn++ % n, o = list[k]; am.setMatrixAt(k, place(M, o.x, o.y, o.z, o.a + time * o.w, o.s, o.s, o.s, time * o.w * 0.7)); } am.instanceMatrix.needsUpdate = true; });
+  P.ticks.push((time) => { for (let j = 0; j < 24; j++) { const k = turn++ % n, h = am[k < big ? 0 : 1]; h.m.setMatrixAt(k - h.a, at(list[k], M, time * list[k].w)); } for (const h of am) h.m.instanceMatrix.needsUpdate = true; });
   // balises de navigation clignotantes le long du ruban
   const lamps = [], bi = Math.round(110 / t.step); for (let i = 0; i < t.N / 2; i += bi) lamps.push(i);
   const I = []; lamps.forEach((_, k) => I.push(k, k % 3 === 0 ? 1 : 0, 0, 0));
@@ -198,15 +204,15 @@ function orbit(P) {
 function bones(P) {
   const t = P.track, rnd = mulberry32(31), bone = toon({ color: 0xe6d9bc, layer: 'salt', mapping: 'triplanar', side: THREE.DoubleSide });
   // côte : arc effilé dans le plan (droite, haut) de la colonne ; +X vers l'extérieur
-  const rib = (L) => {
+  const rib = (L, seg = 34, sides = 8) => {
     const pts = []; for (let k = 0; k <= 26; k++) { const u = k / 26, a = -0.35 - u * 2.15; pts.push(V(6 + Math.sin(u * Math.PI * 0.86) * L * 0.62, 4 - (1 - Math.cos(u * 2.2)) * L * 0.62 - u * 8, Math.sin(u * 2.6) * L * 0.1)); }
-    const c = new THREE.CatmullRomCurve3(pts), g = new THREE.TubeGeometry(c, 34, 1, 8), p = g.attributes.position, o = V();
-    for (let i = 0; i < p.count; i++) { const u = Math.floor(i / 9) / 34; c.getPointAt(u, o); const r = lerp(4.6, 1.1, u ** 1.4) * (1 + 0.16 * noise1(u * 11) + (u < 0.07 ? 0.5 : 0)); p.setXYZ(i, o.x + (p.getX(i) - o.x) * r, o.y + (p.getY(i) - o.y) * r, o.z + (p.getZ(i) - o.z) * r * 1.35); }
+    const c = new THREE.CatmullRomCurve3(pts), g = new THREE.TubeGeometry(c, seg, 1, sides), p = g.attributes.position, o = V();
+    for (let i = 0; i < p.count; i++) { const u = Math.floor(i / (sides + 1)) / seg; c.getPointAt(u, o); const r = lerp(4.6, 1.1, u ** 1.4) * (1 + 0.16 * noise1(u * 11) + (u < 0.07 ? 0.5 : 0)); p.setXYZ(i, o.x + (p.getX(i) - o.x) * r, o.y + (p.getY(i) - o.y) * r, o.z + (p.getZ(i) - o.z) * r * 1.35); }
     g.computeVertexNormals(); return g;
   };
   const list = (t.movers ? t.movers.items : []).filter((m) => m.type === 'rib'), q = {}, X = V();
   // les côtes partent des flancs du dessous : là où roulent les audacieux, elles font un slalom
-  if (list.length) P.many(rib(120), bone, list.length, (k, M) => {
+  if (list.length) P.many(lite() ? rib(120, 20, 6) : rib(120), bone, list.length, (k, M) => {
     const m = list[k], sd = Math.sign(m.lat0), i = m.i, r = -1 / t.curl[i], g = Math.abs(m.lat0) / r;
     t.pose(m.s, 0, 0, q); const c = q.p.clone().addScaledVector(q.U, -r); X.copy(q.R).multiplyScalar(sd);
     c.addScaledVector(X, Math.sin(g) * (r - 3) - 6).addScaledVector(q.U, Math.cos(g) * (r - 3));
@@ -215,7 +221,7 @@ function bones(P) {
   });
   skull(P, bone);
   // autres squelettes, au loin, à demi noyés dans les nuages
-  const far = rib(300), sets = [];
+  const far = rib(300, 14, lite() ? 4 : 5), sets = [];
   for (let s = 0; s < 6; s++) { const a = (s / 6) * PI2 + 0.5, d = 1500 + rnd() * 1300, h = rnd() * PI2, sc = 1 + rnd() * 1.2; for (let k = 0; k < 11; k++) for (const sd of [-1, 1]) sets.push([Math.cos(a) * d + Math.cos(h) * (k - 5) * 74 * sc, Math.sin(a) * d + Math.sin(h) * (k - 5) * 74 * sc, h, sd, sc * (1 - 0.055 * Math.abs(k - 4))]); }
   P.many(far, bone, sets.length, (k, M) => { const [x, z, h, sd, s] = sets[k]; return place(M, x, 60, z, -h + (sd > 0 ? Math.PI / 2 : -Math.PI / 2), s, s * 1.15, s, Math.PI, 0); });
   // raies des nuées : un vol qui tourne autour du squelette
@@ -232,7 +238,7 @@ function bones(P) {
 // Crâne du léviathan : une galerie d'os posée sur la réception du vol, orbites et narines ouvertes ; on entre par la gueule.
 function skull(P, bone) {
   const t = P.track, J = t.jumps[0]; if (!J) return;
-  const s0 = J.land * t.step - 26, LEN = 215, R = 84, C = 72, q = {}, pos = [], idx = [], o = V();
+  const s0 = J.land * t.step - 26, LEN = 215, R = lite() ? 60 : 84, C = lite() ? 52 : 72, q = {}, pos = [], idx = [], o = V();
   const key = (z, pts) => { let k = 0; while (k < pts.length - 2 && z > pts[k + 1][0]) k++; const f = smoothstep(0, 1, clamp((z - pts[k][0]) / (pts[k + 1][0] - pts[k][0]), 0, 1)); return lerp(pts[k][1], pts[k + 1][1], f); };
   const wide = [[0, 27], [0.12, 31], [0.4, 40], [0.56, 60], [0.72, 62], [0.88, 50], [1, 33]], high = [[0, 25], [0.1, 30], [0.36, 36], [0.52, 58], [0.72, 70], [0.88, 56], [1, 32]];
   const eyes = [[0.5, 0.78, 0.085, 0.3], [0.5, Math.PI - 0.78, 0.085, 0.3], [0.09, 1.28, 0.05, 0.13], [0.09, Math.PI - 1.28, 0.05, 0.13], [0.76, 0.3, 0.07, 0.22], [0.76, Math.PI - 0.3, 0.07, 0.22]];
@@ -268,8 +274,8 @@ function gearGeometry(teeth, spokes, depth) {
   const s = new THREE.Shape(), ro = 1, ri = 0.9; for (let k = 0; k < teeth; k++) { const a = (k / teeth) * PI2, w = PI2 / teeth; for (const [f, r] of [[0, ri], [0.22, ri], [0.32, ro], [0.62, ro], [0.72, ri]]) { const x = Math.cos(a + f * w) * r, y = Math.sin(a + f * w) * r; if (k === 0 && f === 0) s.moveTo(x, y); else s.lineTo(x, y); } }
   for (let k = 0; k < spokes; k++) { const h = new THREE.Path(), a0 = (k / spokes) * PI2 + 0.09, a1 = ((k + 1) / spokes) * PI2 - 0.09; h.absarc(0, 0, 0.77, a0, a1, false); h.absarc(0, 0, 0.3, a1 - 0.08, a0 + 0.08, true); s.holes.push(h); }
   const c = new THREE.Path(); c.absarc(0, 0, 0.1, 0, PI2, true); s.holes.push(c);
-  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -depth / 2);
-  const hub = new THREE.CylinderGeometry(0.2, 0.2, depth * 1.9, 20).rotateX(Math.PI / 2), rim = new THREE.TorusGeometry(0.835, 0.028, 6, 60).scale(1, 1, depth * 22);
+  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: lite() ? 4 : 10 }).translate(0, 0, -depth / 2);
+  const hub = new THREE.CylinderGeometry(0.2, 0.2, depth * 1.9, lite() ? 10 : 20).rotateX(Math.PI / 2), rim = new THREE.TorusGeometry(0.835, 0.028, lite() ? 4 : 6, lite() ? 24 : 60).scale(1, 1, depth * 22);
   return mergeColored([paint(g, 0xffffff), paint(hub, 0x9a8a70), paint(rim, 0xc8b088)]);
 }
 
@@ -285,7 +291,7 @@ function clock(P) {
   for (let k = 0; k < 10; k++) { const a = (k / 10) * PI2 + 0.4; if (Math.cos(a - Math.atan2(t.tz[0], t.tx[0])) > 0.9) continue; const r = 60 + rnd() * 60; (k % 2 ? A : B).push([Math.cos(a) * 1120, 430 + rnd() * 160, Math.sin(a) * 900, r, 0, -a + Math.PI / 2, (k % 2 ? 1 : -1) * 16 / r]); }
   const Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), E = new THREE.Euler(), Z = V(0, 0, 1), M = new THREE.Matrix4(), S = V(), X = V();
   const put = (m, g, time) => { E.set(g[4], g[5], 0, 'YXZ'); Q.setFromEuler(E).multiply(Q2.setFromAxisAngle(Z, time * g[6])); return m.compose(X.set(g[0], g[1], g[2]), Q, S.setScalar(g[3])); };
-  const ga = P.many(gearGeometry(40, 6, 0.11), brass, A.length, (k, m) => put(m, A[k], 0), true), gb = P.many(gearGeometry(28, 5, 0.15), iron, B.length, (k, m) => put(m, B[k], 0), true);
+  const ga = P.many(gearGeometry(lite() ? 30 : 40, 6, 0.11), brass, A.length, (k, m) => put(m, A[k], 0), true), gb = P.many(gearGeometry(lite() ? 22 : 28, 5, 0.15), iron, B.length, (k, m) => put(m, B[k], 0), true);
   P.ticks.push((time) => { A.forEach((g, k) => ga.setMatrixAt(k, put(M, g, time))); B.forEach((g, k) => gb.setMatrixAt(k, put(M, g, time))); ga.instanceMatrix.needsUpdate = gb.instanceMatrix.needsUpdate = true; });
   // cadran géant dans l'axe du départ
   const face = new THREE.Group(), dx = t.tx[0], dz = t.tz[0]; face.position.set(t.px[0] + dx * 1500, 395, t.pz[0] + dz * 1500); face.lookAt(t.px[0], 330, t.pz[0]); P.group.add(face);
