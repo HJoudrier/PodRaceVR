@@ -79,6 +79,12 @@ tests.photoCommandes = () => quick({}, async (b) => {
   const r = await b.page.evaluate(() => { const P = window.__photo, M = P.photo.mode; P.photo.update(0); return { acc: [M.acc[0].width, M.acc[0].height], cv: [P.renderer.domElement.width, P.renderer.domElement.height] }; });
   assert.deepEqual(r.acc, r.cv); assert.deepEqual(await errorsOf(b), []);
 });
+// Carte graphique aux limites minimales de WebGPU (16 textures par shader, 8 tampons de sommets), tous effets actifs, niveau extrême
+tests.limites = () => quick({ query: 'manuel&niveau=extreme&surf=128&modelTex=128&shadow=256&density=0.1&slices=1&steps=2&clouds=256', init: () => { const f = GPUAdapter.prototype.requestDevice; GPUAdapter.prototype.requestDevice = function (d = {}) { return f.call(this, { ...d, requiredLimits: {} }); }; } }, async (b) => {
+  await b.ready(60);
+  const n = await b.page.evaluate(async () => { const P = window.__photo; P.beginRace(); P.sim(6); for (let i = 0; i < 2; i++) { P.step(1 / 60); P.post.render(); } await P.renderer.backend.device.queue.onSubmittedWorkDone(); return P.renderer.backend.device.limits.maxSampledTexturesPerShaderStage; });
+  assert.equal(n, 16); assert.deepEqual(await errorsOf(b), []);
+});
 // Fenêtre redimensionnée, réduite à presque rien puis très grande
 tests.taille = () => quick({}, async (b) => {
   await b.ready(50);
