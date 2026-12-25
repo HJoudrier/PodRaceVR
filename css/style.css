@@ -112,6 +112,8 @@ input[type=range] { width: 100%; height: var(--tap); accent-color: var(--accent)
 .panel-actions { position: sticky; bottom: 0; margin: 8px -16px 0; padding: 2px 16px 8px; background: linear-gradient(transparent, rgba(13, 16, 21, 0.95) 22%); }
 /* sans casque, la note sous les boutons suffit */
 .panel-actions #btn-vr:disabled { display: none; }
+.photo-link { display: block; margin-top: 10px; padding: 12px; text-align: center; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.photo-link.hidden { display: none; }
 .menu-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7); }
 .menu-foot button { background: var(--glass); }
 .credit { font-size: 0.82rem; }

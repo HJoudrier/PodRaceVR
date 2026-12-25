@@ -20,6 +20,8 @@ import { World } from './world.js';
 import { finishSky } from './sky.js';
 import { PhotoUI } from './photoui.js';
 import { TIERS } from './tiers.js';
+import { Governor } from '../gfx/post/governor.js';
+import { loadLevel, adaptMenu, Meter } from './options.js';
 
 const $ = (id) => document.getElementById(id), params = new URLSearchParams(location.search);
 export const PHOTO_TRACKS = ['oumzara'];                  // circuits validés dans ce mode
@@ -29,7 +31,7 @@ const showError = (e) => { errors.push(String((e && (e.stack || e.message || e.r
 export async function start(renderer, gpuErrors) {
   window.addEventListener('error', (e) => showError(e.error || e.message));
   window.addEventListener('unhandledrejection', (e) => showError(e.reason));
-  const settings = loadSettings(), tier = { ...(TIERS[params.get('niveau')] || TIERS.haute) };
+  const settings = loadSettings(), level = loadLevel(params.get('niveau')), tier = { ...TIERS[level] }, governor = new Governor();
   for (const k of ['surf', 'modelTex', 'shadow', 'density', 'range', 'slices', 'steps', 'cascades', 'pixels', 'clouds', 'shadowFar']) if (params.has(k)) tier[k] = +params.get(k);
   for (const k of ['gi', 'ssr', 'dof']) if (params.has(k)) tier[k] = params.get(k) !== '0';
   setTier('ultra'); Object.assign(T, { dynLights: tier.lights, particles: 1, lodBias: 1.6, texSize: 2048, aniso: 16 });
@@ -47,8 +49,10 @@ export async function start(renderer, gpuErrors) {
     await new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 100); });
   }
   function resize() {
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2) * Math.min(1, tier.pixels)); renderer.setSize(innerWidth, innerHeight);
-    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    // jamais plus de tier.mp millions de pixels, quel que soit l'écran ; puis l'échelle du régulateur de cadence
+    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), full = Math.min(devicePixelRatio || 1, 2) * tier.pixels;
+    renderer.setPixelRatio(Math.min(full, Math.sqrt((tier.mp * 1e6) / (w * h))) * governor.scale); renderer.setSize(w, h);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
   }
 
   // ---------------------------------------------------------------- hangar
@@ -143,10 +147,15 @@ export async function start(renderer, gpuErrors) {
       U.blur.value = k * (clamp((Math.abs(p.speed) - 60) / 180, 0, 1) ** 1.4 + (p.boost ? 0.3 : 0));
       if (p.vel.lengthSq() > 1) { vp.copy(v).addScaledVector(p.vel, 4).project(camera); if (vp.z < 1) U.center.value.set(clamp(vp.x * 0.5 + 0.5, 0.2, 0.8), clamp(0.5 - vp.y * 0.5, 0.2, 0.8)); }
       U.mask.value.set(camMode === 'cockpit' ? 0.16 : 0.24, camMode === 'cockpit' ? 0.6 : 0.75);
-    } else if (!debugCam && (showroom || race)) { const o = showroom ? showroom.pod.root : race.player.model.root; U.focus.value = v.distanceTo(o.position); U.aperture.value = 60; }
+    } else if (!debugCam && (showroom || race)) { const o = showroom ? showroom.pod.root : race.player.model.root; U.focus.value = v.distanceTo(o.position); U.aperture.value = settings.lensFx ? 60 : 1e6; }
   }
-  const clock = new THREE.Clock();
-  function loop() { try { const dt = Math.min(clock.getDelta(), 0.05); if (mode === 'photo') photo.update(dt); else { step(dt); post.render(); } } catch (e) { showError(e); renderer.setAnimationLoop(null); } }
+  const meter = params.has('perf') ? new Meter(renderer) : null;
+  renderer.info.autoReset = false; let last = 0;
+  function loop(now) { try {
+    const real = last ? now - last : 16; last = now; const dt = Math.min(real / 1000, 0.05); renderer.info.reset();
+    if (mode === 'photo') photo.update(dt); else { step(dt); post.render(); governor.enabled = settings.dynRes && mode === 'race'; if (governor.update(real / 1000, 0, 0)) resize(); }
+    if (meter) meter.update(real, governor, level);
+  } catch (e) { showError(e); renderer.setAnimationLoop(null); } }
 
   // ---------------------------------------------------------------- démarrage
   $('loading-text').textContent = 'Mode photoréaliste'; resize();
@@ -155,9 +164,10 @@ export async function start(renderer, gpuErrors) {
   await progress(0.75, 'Surfaces scannées'); await surf; await assetsReady(); await finishSky(world.env, renderer, tier.clouds); effects.setQuality(1); effects.lineStretch = 1.3;
   const hud = new Hud(world.track), cockpitHud = new CockpitHud(hud);
   const menu = new Menu(settings, {
-    onChange: (s) => { saveSettings(s); if (!showroom || showroom.id !== s.podId) setShowroomPod(s.podId); audio.setVolume(s.volume); audio.setMusicVolume(s.musicVolume); },
+    onChange: (s) => { saveSettings(s); if (!s.dynRes && governor.scale < 1) { governor.reset(); resize(); } if (!showroom || showroom.id !== s.podId) setShowroomPod(s.podId); audio.setVolume(s.volume); audio.setMusicVolume(s.musicVolume); },
     onStart: () => { audio.init(); saveSettings(settings); beginRace(); }, onStartVR() {}, onTrack() {}, tracks: TRACKS.filter((t) => PHOTO_TRACKS.includes(t.id)), preview: trackPreview,
   });
+  adaptMenu(level);
   $('btn-resume').onclick = resume; $('btn-restart').onclick = $('btn-again').onclick = () => { audio.init(); beginRace(); }; $('btn-quit').onclick = $('btn-menu').onclick = goMenu;
   window.addEventListener('resize', resize);
   post = buildPost(renderer, scene, camera, tier);
@@ -178,7 +188,7 @@ export async function start(renderer, gpuErrors) {
       const { width: w, height: h } = renderer.domElement, rt = new THREE.RenderTarget(w, h, { type: THREE.UnsignedByteType });
       if (show) post.show(show);
       const ms = [];
-      for (let i = 0; i < frames; i++) { const t0 = performance.now(); step(i && !debugCam ? 1 / 60 : 0); if (i === frames - 1) renderer.setRenderTarget(rt); post.render(); await renderer.backend.device.queue.onSubmittedWorkDone(); ms.push(Math.round(performance.now() - t0)); }
+      for (let i = 0; i < frames; i++) { const t0 = performance.now(); renderer.info.reset(); step(i && !debugCam ? 1 / 60 : 0); if (i === frames - 1) renderer.setRenderTarget(rt); post.render(); await renderer.backend.device.queue.onSubmittedWorkDone(); ms.push(Math.round(performance.now() - t0)); }
       renderer.setRenderTarget(null); const px = await renderer.readRenderTargetPixelsAsync(rt, 0, 0, w, h); rt.dispose(); if (show) post.show(null);
       return { w, h, px, ms };
     },

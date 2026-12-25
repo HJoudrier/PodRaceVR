@@ -9,7 +9,7 @@ const MIME = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css
 const req = (n) => { try { return createRequire(import.meta.url)(n); } catch { return createRequire('/opt/node22/lib/node_modules/')(n); } };
 
 // missing : motif d'adresses auxquelles le serveur répond 404 (essai de ressource absente)
-export async function open({ webgpu = true, query = '', w = 960, h = 540, missing = null, init = null } = {}) {
+export async function open({ webgpu = true, query = '', w = 960, h = 540, missing = null, init = null, file = 'photo.html' } = {}) {
   const srv = http.createServer((q, r) => {
     const p = decodeURIComponent(new URL(q.url, 'http://x').pathname), f = path.join(ROOT, p);
     if (!f.startsWith(ROOT) || (missing && missing.test(p)) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
@@ -24,7 +24,7 @@ export async function open({ webgpu = true, query = '', w = 960, h = 540, missin
   // hasard déterministe : deux captures du même code sont comparables
   await page.addInitScript(() => { let a = 7; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; });
   if (init) await page.addInitScript(init);
-  await page.goto(`http://localhost:${srv.address().port}/photo.html?${query}`);
+  await page.goto(`http://localhost:${srv.address().port}/${file}?${query}`);
   // attend le jeu ; s'arrête à la première erreur de la page au lieu d'attendre la fin du délai
   const ready = (sec) => page.waitForFunction(() => (window.__photo && window.__photo.ready) || (document.getElementById('error') && !document.getElementById('error').classList.contains('hidden')) || window.__dead, null, { timeout: sec * 1000 }).then(() => page.evaluate(() => { if (!window.__photo) throw new Error('la page ne démarre pas'); }));
   page.on('pageerror', () => page.evaluate(() => { window.__dead = true; }).catch(() => {}));

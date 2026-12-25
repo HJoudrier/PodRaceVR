@@ -75,6 +75,17 @@ tests.taille = () => quick({}, async (b) => {
   for (const [w, h] of [[640, 360], [2, 2], [1600, 900]]) { await b.page.setViewportSize({ width: w, height: h }); await b.page.evaluate(() => new Promise((r) => setTimeout(r, 200)).then(() => { window.__photo.step(0); window.__photo.post.render(); })); }
   assert.deepEqual(await errorsOf(b), []);
 });
+// Menu : trois niveaux, options du casque retirées, cadence adaptée quand la carte peine
+tests.menu = () => quick({}, async (b) => {
+  await b.ready(50);
+  const r = await b.page.evaluate(() => ({ levels: [...document.querySelectorAll('#race-opts .seg')].map((s) => [...s.children].map((c) => c.textContent).join()).filter((t) => /Extrême/.test(t)), vr: !!document.getElementById('btn-vr'), text: document.getElementById('race-opts').textContent, back: document.getElementById('btn-photo-mode').getAttribute('href') }));
+  assert.deepEqual(r.levels, ['Moyenne,Haute,Extrême']); assert.ok(!r.vr && !/VR|Tactile/.test(r.text)); assert.equal(r.back, 'index.html'); assert.deepEqual(await errorsOf(b), []);
+});
+// Dans le jeu normal, le lien reste caché sans WebGPU
+tests.lien = async () => {
+  const { open } = await import('./browser.mjs'), b = await open({ webgpu: false, w: 640, h: 360, file: 'index.html' });
+  try { await b.page.waitForFunction(() => !document.getElementById('menu').classList.contains('hidden'), null, { timeout: 60000 }); assert.ok(await b.page.evaluate(() => document.getElementById('btn-photo-mode').classList.contains('hidden'))); } finally { await b.close(); }
+};
 // Le jeu normal ne charge rien de ce mode
 tests.normal = () => {
   const seen = new Set(), walk = (f) => { if (seen.has(f) || !fs.existsSync(f)) return; seen.add(f); for (const m of fs.readFileSync(f, 'utf8').matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) walk(path.resolve(path.dirname(f), m[1])); };

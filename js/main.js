@@ -165,7 +165,7 @@ async function init() {
     tracks: TRACKS,
     preview: trackPreview,
   });
-  setupXR();
+  setupXR(); offerPhotoMode();
   setupButtons();
   if (params.get('debug') === 'shadows') { receiver = shadowReceiver(); scene.add(receiver); }
   window.addEventListener('resize', onResize);
@@ -354,6 +354,13 @@ function setupXR() {
   renderer.xr.addEventListener('sessionend', onXREnd);
   if (!navigator.xr) menu.setVR(false, 'WebXR indisponible ici. Sur Meta Quest 3, ouvrez cette page (en HTTPS) dans le navigateur du casque.');
   else menu.setVR(device.xr, device.xr ? 'Casque détecté : la course démarre directement dans le cockpit. Asseyez-vous confortablement !' : 'Mode VR immersif non disponible sur cet appareil.');
+}
+
+// Lien vers photo.html : seulement sur un ordinateur dont le navigateur propose WebGPU sur une vraie carte graphique.
+async function offerPhotoMode() {
+  if (!navigator.gpu || device.headset || isTouchDevice()) return;
+  const a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
+  if (a && !(a.info && a.info.isFallbackAdapter)) document.getElementById('btn-photo-mode').classList.remove('hidden');
 }
 
 function enterVR() {
