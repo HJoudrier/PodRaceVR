@@ -200,7 +200,7 @@ export function animatePod(pod, st, time, dt) {
 // Pièces mal fixées qui battent, puis s'arrachent selon les dégâts du réacteur ; la réparation les remet en place.
 function damageParts(pod, k, hp, time, st) {
   const s = pod.state;
-  for (let i = 0; i < 3; i++) {
+  for (let i = pod.look.mods?.engine < 0 ? 2 : 0; i < 3; i++) { // réacteurs allégés : les capots sont déjà déposés
     const b = pod.bone(PARTS[k][i]), gone = s.lost[k] & (1 << i);
     if (gone) {
       if (hp > LOSS[i] + 0.25) { s.lost[k] &= ~(1 << i); b.scale.setScalar(1); }

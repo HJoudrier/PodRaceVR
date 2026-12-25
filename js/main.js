@@ -12,6 +12,7 @@ import { TouchControls, isTouchDevice } from './touch.js';
 import { Hud, CockpitHud } from './hud.js';
 import { Race } from './race.js';
 import { Menu } from './ui.js';
+import { CareerUI } from './career/ui.js';
 import { loadSettings, saveSettings, PODS } from './config.js';
 import { buildPod, animatePod, EYE } from './podModel.js';
 import { formatTime, clamp, damp } from './util.js';
@@ -108,7 +109,8 @@ let adaptation = 1;        // adaptation de l'œil calculée ici quand aucune pa
 const post = { dt: 0, blur: 0, mask: [30, 62], vignette: { strength: 0, color: null }, movers: [], focus: 0 };
 const lastCam = new THREE.Vector3();
 let race = null;
-let mode = 'loading';
+let careerUI = null, careerOn = false; // carrière : écran affiché au hangar, courses réglées à l'arrivée
+let mode = 'loading', resultsAt = 0;
 let camMode = settings.camera;
 const dolly = new THREE.Group();
 let showroom = null;
@@ -148,7 +150,7 @@ async function init() {
   menu = new Menu(settings, {
     onChange: (s) => {
       saveSettings(s);
-      if (!showroom || showroom.id !== s.podId) setShowroomPod(s.podId);
+      if (!careerOn && (!showroom || showroom.id !== s.podId)) setShowroomPod(s.podId);
       audio.setVolume(s.volume);
       audio.setMusicVolume(s.musicVolume);
       input.vrControl = s.vrControl;
@@ -166,6 +168,12 @@ async function init() {
     preview: trackPreview,
   });
   setupXR(); offerPhotoMode();
+  careerUI = new CareerUI({
+    vr: !!(navigator.xr && device.xr), preview: trackPreview, track: getTrackDef, pod: (id) => PODS.find((p) => p.id === id).look,
+    ready: (id) => track.def.id === id && tierName() === builtTier,
+    showPod: () => { if (mode === 'menu') setShowroomPod(settings.podId); },
+    prepare: (id) => selectTrack(id), race: startCareerRace, leave: () => goMenu(),
+  });
   setupButtons();
   if (params.get('debug') === 'shadows') { receiver = shadowReceiver(); scene.add(receiver); }
   window.addEventListener('resize', onResize);
@@ -269,8 +277,7 @@ async function loadTrack(id, force) {
   renderer.setAnimationLoop(null); // rien à dessiner derrière l'écran de chargement
   try {
     await buildWorld(id);
-    settings.trackId = id;
-    saveSettings(settings);
+    if (!careerOn) { settings.trackId = id; saveSettings(settings); } // la carrière ne touche pas au circuit de la course libre
     setShowroomPod(settings.podId);
     updateMenu(0);
     menu.refreshTrack();
@@ -376,6 +383,8 @@ function enterVR() {
 }
 
 function onXREnd() {
+  // casque retiré après l'arrivée : la course de carrière est quand même réglée
+  if (race && race.career && race.player.finished && mode !== 'results' && mode !== 'menu') careerUI.finish(race.career.race, race.report());
   if (mode !== 'menu') goMenu();
   governor.reset();
   onResize();
@@ -399,14 +408,14 @@ function freePod(pod) {
 
 function setShowroomPod(id) {
   disposeShowroom();
-  const def = PODS.find((p) => p.id === id) || PODS[0];
-  const pod = buildPod(def.look, {});
+  const def = PODS.find((p) => p.id === id) || PODS[0], custom = careerOn && careerUI.look();
+  const pod = buildPod(custom || def.look, {});
   const smp = track.sample(75, 0);
   const yaw = Math.atan2(-smp.tx, -smp.tz);
   pod.root.position.set(smp.x, smp.y + 1.8, smp.z);
   pod.root.rotation.y = yaw;
   scene.add(pod.root);
-  showroom = { id, pod, angle: showroom ? showroom.angle : 2.4, t: 0 };
+  showroom = { id: custom ? 'carriere' : id, pod, angle: showroom ? showroom.angle : 2.4, t: 0 };
   registerCasters();
 }
 
@@ -422,8 +431,44 @@ function updateMenu(dt) {
   const R = narrow ? 26 : 22;
   camera.position.set(c.x + Math.sin(a) * R, c.y + 6, c.z + Math.cos(a) * R);
   camera.lookAt(c.x, c.y - (narrow ? 6 : 0.8), c.z);
+  if (careerOn) frameShowroom(c, a);
   camera.fov = 50;
   camera.updateProjectionMatrix();
+}
+
+// Carrière : le glisseur est cadré dans la partie de l'écran que les panneaux laissent libre.
+function frameShowroom(c, a) {
+  const r = document.querySelector('.career-view').getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+  if (r.width < 60 || r.height < 60) return;
+  const tv = Math.tan((50 * Math.PI) / 360), th = tv * (W / H);
+  const R = clamp(Math.max(7.5 / (th * (r.width / W)), 4.6 / (tv * (r.height / H))), 15, 46);
+  camera.position.set(c.x + Math.sin(a) * R, c.y + R * 0.28, c.z + Math.cos(a) * R);
+  camera.lookAt(c.x, c.y - 0.6, c.z);
+  camera.rotateY(Math.atan((((r.left + r.right) / W) - 1) * th));
+  camera.rotateX(Math.atan((((r.top + r.bottom) / H) - 1) * tv));
+}
+
+// Passe de la course libre à la carrière et retour ; le circuit choisi en course libre est rétabli.
+function setCareer(on) {
+  if (careerOn === on || mode !== 'menu') return;
+  careerOn = on;
+  if (on && !careerUI.state) careerUI.tab = 'courses';
+  menu.show(!on);
+  careerUI.show(on);
+  if (!on && track.def.id !== settings.trackId) selectTrack(settings.trackId);
+  else setShowroomPod(settings.podId);
+}
+
+// Charge le circuit puis lance la course. En VR, la session s'ouvre dans le geste : le circuit est déjà prêt.
+async function startCareerRace(opts, vr) {
+  audio.init();
+  if (vr) return enterVR().then(() => beginRace(opts)).catch((e) => showError(e));
+  if (touchEnabled()) {
+    goFullscreenLandscape();
+    if (settings.touchSteer === 'tilt') touch.requestTiltPermission();
+  }
+  await selectTrack(opts.race.track);
+  if (track.def.id === opts.race.track && mode === 'menu') beginRace(opts);
 }
 
 function goMenu() {
@@ -431,9 +476,10 @@ function goMenu() {
   endRace();
   mode = 'menu';
   input.gameActive = false;
-  menu.show(true);
+  menu.show(!careerOn);
+  careerUI.show(careerOn);
   hud.show(false);
-  for (const id of ['pause', 'results']) $(id).classList.add('hidden');
+  for (const id of ['pause', 'results', 'career-results']) $(id).classList.add('hidden');
   scene.add(camera);
   camera.position.set(0, 0, 0);
   camera.rotation.set(0, 0, 0);
@@ -472,14 +518,15 @@ function startRace(vr) {
   }
 }
 
-function beginRace() {
+// career : engagés et règles d'une course de carrière (voir js/career/ui.js), null en course libre
+function beginRace(career = null) {
   endRace();
   disposeShowroom();
   showroom = null;
   pipeline.cut();
   effects.clear();
   hazards.time = 0;
-  race = new Race({ scene, track, env, effects, audio, raiders, hazards, settings, hud, cockpitHud });
+  race = new Race({ scene, track, env, effects, audio, raiders, hazards, settings, hud, cockpitHud, career });
   race.fxScale = T.particles;
   registerCasters();
   const pm = race.player.model;
@@ -491,7 +538,10 @@ function beginRace() {
   mode = 'race';
   input.gameActive = true;
   menu.show(false);
-  for (const id of ['pause', 'results', 'help']) $(id).classList.add('hidden');
+  careerUI.show(false);
+  $('btn-restart').classList.toggle('hidden', !!career);
+  $('btn-quit').textContent = career ? 'Abandonner la course' : 'Retour au hangar';
+  for (const id of ['pause', 'results', 'help', 'career-results']) $(id).classList.add('hidden');
   hud.show(!isXR());
   camMode = settings.camera;
   applyCameraMode(true);
@@ -522,9 +572,9 @@ function pauseGame() {
   if (isXR()) {
     cockpitHud.showPanel('PAUSE', [
       { left: 'A', right: 'Reprendre la course' },
-      { left: 'Y', right: 'Recommencer' },
-      { left: 'B', right: 'Quitter (retour au hangar)' },
-    ], 'Maintenez le bouton Meta pour recentrer la vue');
+      !race.career && { left: 'Y', right: 'Recommencer' },
+      { left: 'B', right: race.career ? 'Abandonner la course' : 'Quitter (retour au hangar)' },
+    ].filter(Boolean), 'Maintenez le bouton Meta pour recentrer la vue');
   } else {
     $('pause').classList.remove('hidden');
   }
@@ -536,8 +586,21 @@ function resumeGame() {
   cockpitHud.hidePanel();
 }
 
+// Quitter depuis la pause. Ligne déjà franchie en carrière : la course est réglée au lieu d'être perdue.
+function quitRace() {
+  if (race && race.career && race.player.finished) { $('pause').classList.add('hidden'); cockpitHud.hidePanel(); showResults(); } else goMenu();
+}
+
 function showResults() {
   mode = 'results';
+  resultsAt = performance.now();
+  if (race.career) {
+    const sum = careerUI.finish(race.career.race, race.report());
+    if (!sum) return;
+    if (isXR()) cockpitHud.showPanel(sum.title.toUpperCase(), sum.lines, 'A : retour au garage');
+    else $('career-results').classList.remove('hidden');
+    return;
+  }
   const res = race.results();
   const me = res.find((r) => r.isPlayer);
   const title = me.place === 1 ? 'Victoire !' : `Arrivée : ${me.place}e place`;
@@ -562,7 +625,8 @@ function showResults() {
 function setupButtons() {
   $('btn-resume').onclick = () => resumeGame();
   $('btn-restart').onclick = () => { audio.init(); beginRace(); };
-  $('btn-quit').onclick = () => goMenu();
+  $('btn-quit').onclick = () => quitRace();
+  document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => setCareer(b.dataset.mode === 'carriere'); });
   $('btn-again').onclick = () => { audio.init(); beginRace(); };
   $('btn-menu').onclick = () => goMenu();
 }
@@ -596,12 +660,15 @@ function loop(time, frame) {
     } else if (mode === 'paused') {
       if (isXR()) {
         if (inp.confirm) resumeGame();
-        else if (inp.cycle) beginRace();
-        else if (inp.back) goMenu();
+        else if (inp.cycle && !race.career) beginRace();
+        else if (inp.back) quitRace();
       } else if (inp.pause) resumeGame();
     } else if (mode === 'results') {
       if (race) race.update(dt, inp);
-      if (inp.confirm) beginRace();
+      if (race && race.career) {
+        // un bouton encore enfoncé à l'arrivée ne doit pas faire sauter le bilan
+        if ((inp.confirm || inp.back) && performance.now() - resultsAt > 1200) goMenu();
+      } else if (inp.confirm) beginRace();
       else if (inp.back) goMenu();
     }
 
@@ -713,14 +780,14 @@ function moveReceiver() {
 // petit accès de débogage
 window.__pod = {
   get race() { return race; }, get track() { return track; }, get touch() { return touch; }, get mode() { return mode; }, scene, camera, renderer, settings,
-  pipeline, governor, T, G, dynShadows, toneMap, get env() { return env; },
+  pipeline, governor, T, G, dynShadows, toneMap, get env() { return env; }, get career() { return careerUI; },
   // caméra fixe : { x, y, z, yaw, pitch, fov } ou { s, h, back } le long de la piste ; null pour revenir au jeu
   setCamera(c) {
     if (c && c.s !== undefined) { const p = track.sample(c.s, c.lat || 0); c = { x: p.x, y: p.y + (c.h ?? 5), z: p.z, yaw: Math.atan2(-p.tx, -p.tz), pitch: c.pitch ?? -0.05, fov: c.fov }; }
     debugCam = c;
     if (!c && race) applyCameraMode(true);
   },
-  beginRace: () => { audio.init(); beginRace(); }, goMenu: () => goMenu(), selectTrack: (id) => selectTrack(id),
+  beginRace: (career) => { audio.init(); beginRace(career); }, pause: () => pauseGame(), showResults: () => showResults(), resume: () => renderer.setAnimationLoop(loop), goMenu: () => goMenu(), selectTrack: (id) => selectTrack(id),
   // simulation accélérée sans rendu (tests) : inp = 'auto' -> pilote automatique
   sim(sec, inp = 'auto', cruise = 400) {
     const base = { throttle: 1, brake: 0, steer: 0, boost: false, repair: false, cycle: false, camera: false, pause: false, reset: false };

@@ -28,7 +28,7 @@ function byRank(a, b) {
 }
 
 export class Race {
-  constructor({ scene, track, env, effects, audio, raiders, hazards, settings, hud, cockpitHud }) {
+  constructor({ scene, track, env, effects, audio, raiders, hazards, settings, hud, cockpitHud, career = null }) {
     this.scene = scene;
     this.track = track;
     this.env = env;
@@ -37,12 +37,24 @@ export class Race {
     this.raiders = raiders;
     this.hazards = hazards || null;
     this.settings = settings;
+    // carrière : { rules: { laps, difficulty }, field: [engagés], player: { name, stats, build } } ; null en course libre
+    this.career = career;
+    this.contacts = new Map(); // 'qui>sur qui' -> nombre d'accrochages
+    this.wrecks = {};
+    this.wreckedBy = [];
+    this.radioAt = -99;
     this.hud = hud;
     this.cockpitHud = cockpitHud;
     this.laps = settings.laps;
     this.difficulty = DIFFICULTY[settings.difficulty] || DIFFICULTY.normal;
     this.breakdown = BREAKDOWNS[settings.breakdowns] || BREAKDOWNS.normale;
     this.raiderCfg = RAIDERS[settings.raiders] || RAIDERS.normaux;
+    if (career) {
+      this.laps = career.rules.laps;
+      this.difficulty = career.rules.difficulty;
+      this.breakdown = BREAKDOWNS.normale;
+      this.raiderCfg = RAIDERS.normaux;
+    }
     this.racers = [];
     this.time = 0;
     this.state = 'countdown';
@@ -67,6 +79,7 @@ export class Race {
   }
 
   build() {
+    if (this.career) { this.line(this.careerGrid()); return; }
     const s = this.settings;
     const playerPod = PODS.find((p) => p.id === s.podId) || PODS[0];
     const player = new Racer({
@@ -94,6 +107,25 @@ export class Race {
     // grille : le joueur part au milieu du peloton
     const grid = ais.slice();
     grid.splice(Math.floor(grid.length / 2) + (grid.length % 2), 0, player);
+    this.line(grid);
+  }
+
+  // Engagés de la carrière : le joueur part vers le fond, à l'intérieur du peloton.
+  careerGrid() {
+    const c = this.career, b = c.player.build;
+    this.player = new Racer({
+      name: c.player.name, id: 'player', pod: { name: 'Sur mesure', look: b.look }, stats: b.stats, build: b, isPlayer: true,
+      settings: { breakdownRate: this.breakdown.rate * (1.1 - 0.12 * (b.cooling - 1) / 0.16) },
+    });
+    const grid = shuffle(c.field).map((e) => new Racer({
+      name: e.name, id: e.id, pod: e.pod, stats: e.stats, isPlayer: false, rival: e, aiSkill: e.skill * (0.985 + Math.random() * 0.03),
+      settings: { breakdownRate: this.breakdown.rate * 0.7 },
+    }));
+    grid.splice(Math.min(4, grid.length), 0, this.player);
+    return grid;
+  }
+
+  line(grid) {
     this.racers = grid;
     const L = this.track.length;
     // grille en quinconce sur 3 colonnes : chaque pod a la voie libre devant lui
@@ -147,6 +179,40 @@ export class Race {
     if (this.stopT > 0) { this.stopT -= dt; target = STOP_SCALE; }
     this.timeScale = target < 1 ? target : Math.min(1, this.timeScale + dt * 9);
     return dt * this.timeScale;
+  }
+
+  // ------------------------------------------------------------------ rivalités (carrière)
+  // a et b se touchent. pushA, pushB : vitesse de chacun vers l'autre ; le fautif est celui qui visait, sinon celui qui pousse.
+  onContact(a, b, pushA, pushB) {
+    if (!this.career) return;
+    const aim = (r, o) => r.duel && r.duel.mode === 'ram' && r.duel.foe === o;
+    const by = aim(a, b) ? a : aim(b, a) ? b : pushA >= pushB ? a : b, on = by === a ? b : a;
+    const k = by.id + '>' + on.id;
+    this.contacts.set(k, (this.contacts.get(k) || 0) + 1);
+    a.touched = { by: b, t: this.time }; b.touched = { by: a, t: this.time };
+    if (by.isPlayer) this.radio(on, 'hit'); else if (on.isPlayer && aim(by, on)) this.radio(by, 'ram');
+  }
+
+  onRivalry(racer, mode) { if (mode === 'block' && Math.random() < 0.6) this.radio(racer, 'block'); }
+
+  radio(racer, kind) {
+    if (this.time - this.radioAt < 7 || this.player.finished || !this.career.say) return;
+    this.radioAt = this.time;
+    const text = this.career.say(racer.id, kind, Math.floor(this.time));
+    this.hud.radio(racer.name, text, racer.podDef.look.c1);
+    if (!(this.cockpitHud.alertTimer > 0)) this.cockpitHud.alert(`${racer.name} : ${text}`);
+  }
+
+  // Bilan remis à la carrière (voir settleRace)
+  report() {
+    const places = this.results().map((r) => r.id);
+    let best = null;
+    for (const r of this.racers) if (isFinite(r.bestLap) && (!best || r.bestLap < best.bestLap)) best = r;
+    return {
+      places, bestLap: best && best.id, wrecks: { ...this.wrecks }, wreckedBy: this.wreckedBy.slice(),
+      health: this.finishHealth || { ...this.player.damage.health },
+      contacts: [...this.contacts].map(([k, n]) => { const [by, on] = k.split('>'); return { by, on, n }; }),
+    };
   }
 
   // ------------------------------------------------------------------ événements de dégâts
@@ -213,6 +279,10 @@ export class Race {
     if (racer.damage.health.hull <= 0) {
       racer.destroyed = true;
       racer.respawnTimer = 3;
+      if (this.career && !this.player.finished) {
+        this.wrecks[racer.id] = (this.wrecks[racer.id] || 0) + 1;
+        if (racer.touched && this.time - racer.touched.t < 4) this.wreckedBy.push({ by: racer.touched.by.id, on: racer.id });
+      }
       this.effects.explosion(racer.pos.clone().addScaledVector(racer.forward(_v), 4));
       this.audio.explosion(racer.pos);
       if (racer.isPlayer) {
@@ -352,6 +422,7 @@ export class Race {
             if (sev > 4 && (a.hitCooldown <= 0 || b.hitCooldown <= 0)) {
               const sideA = Math.sign(-nx * a.right(_v).x - nz * a.right(_v).z) || 1;
               const sideB = Math.sign(nx * b.right(_v).x + nz * b.right(_v).z) || 1;
+              this.onContact(a, b, -(a.vel.x * nx + a.vel.z * nz) + (jImp / ma), b.vel.x * nx + b.vel.z * nz + (jImp / mb));
               this.onImpact(a, (sev - 2) * 0.45 * (mb / ma), sideA, 'racer');
               this.onImpact(b, (sev - 2) * 0.45 * (ma / mb), sideB, 'racer');
               a.hitCooldown = b.hitCooldown = 0.35;
@@ -580,6 +651,7 @@ export class Race {
             this.finishOrder.push(r);
             if (r.isPlayer) {
               const place = this.finishOrder.length;
+              this.finishHealth = { ...r.damage.health };
               this.audio.finish();
               this.hud.message(place === 1 ? 'VICTOIRE !' : `ARRIVÉE : ${place}e`, formatTime(r.finishTime), 4, place === 1 ? 'go' : '');
               this.cockpitHud.message(place === 1 ? 'VICTOIRE !' : `ARRIVÉE : ${place}e`, formatTime(r.finishTime), 4);
@@ -664,7 +736,7 @@ export class Race {
     });
     list.sort((a, b) => a.t - b.t);
     return list.map((x, i) => ({
-      place: i + 1, name: x.r.name, pod: x.r.podDef.name, time: x.t, estimated: x.est,
+      place: i + 1, id: x.r.id, name: x.r.name, pod: x.r.podDef.name, time: x.t, estimated: x.est,
       best: x.r.bestLap, isPlayer: x.r.isPlayer,
     }));
   }

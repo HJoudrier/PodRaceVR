@@ -14,9 +14,12 @@ const ENGINES = ['engineL', 'engineR'];
 const REPAIR_RATE = { engineL: 13, engineR: 13, steering: 15, hull: 9 };
 
 export class DamageSystem {
-  constructor(armorMult = 1, breakdownRate = 1) {
+  // zones : multiplicateur de dégâts par système (blindage de l'atelier de carrière) ; cooling : dissipation de la chaleur du boost
+  constructor(armorMult = 1, breakdownRate = 1, { zones = null, cooling = 1 } = {}) {
     this.armorMult = armorMult;
     this.breakdownRate = breakdownRate;
+    this.zones = zones;
+    this.cooling = cooling;
     this.reset();
   }
 
@@ -66,14 +69,14 @@ export class DamageSystem {
   applyHit(amount, side = 0, kind = 'wall', time = 0) {
     if (amount <= 0) return;
     const a = amount * this.armorMult;
-    const h = this.health;
-    h.hull = clamp(h.hull - a * 0.5, 0, 100);
+    const h = this.health, z = this.zones;
+    h.hull = clamp(h.hull - a * 0.5 * (z ? z.hull : 1), 0, 100);
     const wL = side < 0 ? 3 : 1, wR = side > 0 ? 3 : 1, wS = kind === 'laser' ? 1.0 : 1.4;
     const r = Math.random() * (wL + wR + wS);
     const sys = r < wL ? 'engineL' : r < wL + wR ? 'engineR' : 'steering';
     const pass = 0.55 + 0.45 * (1 - h.hull / 100);
     const before = h[sys];
-    h[sys] = clamp(h[sys] - a * pass, 0, 100);
+    h[sys] = clamp(h[sys] - a * pass * (z ? z[sys] : 1), 0, 100);
     this.lastHitTime = time;
     // un gros choc peut déclencher immédiatement une avarie
     if (a > 9 && Math.random() < a / 45) this.triggerBreakdown(sys);
@@ -147,7 +150,7 @@ export class DamageSystem {
       }
     }
     // surchauffe du boost
-    if (boosting) this.heat += 17 * dt;
+    if (boosting) this.heat += (17 / this.cooling) * dt;
     else this.heat = Math.max(0, this.heat - 11 * dt);
     if (this.heat > 100) {
       this.heat = 70;

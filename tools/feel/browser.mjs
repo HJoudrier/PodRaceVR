@@ -19,7 +19,7 @@ const SEED = () => {
   Math.random = () => { a = (a + 0x6d2b79f5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
 };
 
-export async function open({ root = ROOT, page: file = 'index.html', w = 640, h = 360 } = {}) {
+export async function open({ root = ROOT, page: file = 'index.html', w = 640, h = 360, query = '' } = {}) {
   const srv = http.createServer((q, r) => {
     const p = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname));
     if (p.endsWith('blank.html')) { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<!doctype html><title>test</title>'); }
@@ -34,7 +34,7 @@ export async function open({ root = ROOT, page: file = 'index.html', w = 640, h 
   page.on('pageerror', (e) => errors.push('pageerror ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push(m.text().slice(0, 800)); });
   await page.addInitScript(SEED);
-  await page.goto(`http://localhost:${srv.address().port}/${file}`);
+  await page.goto(`http://localhost:${srv.address().port}/${file}${query}`);
   if (file === 'index.html') await page.waitForFunction(() => window.__pod && window.__pod.mode === 'menu', null, { timeout: 240000 });
   return { page, errors, close: async () => { await browser.close(); srv.close(); } };
 }
