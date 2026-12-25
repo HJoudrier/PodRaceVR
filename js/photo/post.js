@@ -44,7 +44,7 @@ export function buildPost(renderer, scene, camera, tier) {
   const raw = vec4(min(c, vec3(300)), 1);
   let img = traa(convertToTexture(vec4(c, 1)), depth, vel, camera);
   const dist = sp.getViewZNode();
-  if (tier.dof) img = dof(img, dist, u.focus, u.aperture, 2.2);
+  if (tier.dof) img = dof(img, dist, u.focus, u.aperture, 1.6);
   const tex = convertToTexture(img);
   // flou de vitesse vers le point de fuite ; le glisseur, au centre, reste net
   const blurred = Fn(() => {

@@ -137,13 +137,13 @@ export async function start(renderer, gpuErrors) {
     const sun = bake.probe(v.x, v.y, v.z, probe), E = (probe[0].x + probe[0].y + probe[0].z) * 0.295 + lumSun() * (0.25 + 0.75 * sun), open = clamp((eRef() / Math.max(E, 1e-3)) ** 0.62, 0.8, 3.4);
     adapt = dt ? damp(adapt, open, 1.4, dt) : open; U.exposure.value = adapt * (+params.get('ev') || 1.05);
     const s = vignette.material.uniforms; U.flash.value.set(s.uColor.value.r, s.uColor.value.g, s.uColor.value.b, s.uColor.value.r > 0.3 ? s.uStrength.value : 0);
-    U.blur.value = 0; U.aperture.value = 0;
+    U.blur.value = 0; U.aperture.value = 1e6;
     if (race && mode !== 'results' && !debugCam) {
       const p = race.player, k = { off: 0, leger: 0.05, normal: 0.1, fort: 0.16 }[settings.motionBlur] ?? 0.1;
       U.blur.value = k * (clamp((Math.abs(p.speed) - 60) / 180, 0, 1) ** 1.4 + (p.boost ? 0.3 : 0));
       if (p.vel.lengthSq() > 1) { vp.copy(v).addScaledVector(p.vel, 4).project(camera); if (vp.z < 1) U.center.value.set(clamp(vp.x * 0.5 + 0.5, 0.2, 0.8), clamp(0.5 - vp.y * 0.5, 0.2, 0.8)); }
       U.mask.value.set(camMode === 'cockpit' ? 0.16 : 0.24, camMode === 'cockpit' ? 0.6 : 0.75);
-    } else if (!debugCam && (showroom || race)) { const o = showroom ? showroom.pod.root : race.player.model.root; U.focus.value = v.distanceTo(o.position); U.aperture.value = 9; }
+    } else if (!debugCam && (showroom || race)) { const o = showroom ? showroom.pod.root : race.player.model.root; U.focus.value = v.distanceTo(o.position); U.aperture.value = 60; }
   }
   const clock = new THREE.Clock();
   function loop() { try { const dt = Math.min(clock.getDelta(), 0.05); if (mode === 'photo') photo.update(dt); else { step(dt); post.render(); } } catch (e) { showError(e); renderer.setAnimationLoop(null); } }
