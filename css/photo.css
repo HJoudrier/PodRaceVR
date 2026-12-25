@@ -1,0 +1,5 @@
+/* Mode photoréaliste : messages d'absence ou de perte de la carte graphique, réglages propres au mode. */
+.photo canvas { display: block; }
+.photo-msg { z-index: 50; background: #0b0d11; display: flex; align-items: center; justify-content: center; text-align: center; }
+.photo-msg.hidden { display: none; }
+.photo-msg p { max-width: 34rem; margin: 0.8rem auto; line-height: 1.5; }
