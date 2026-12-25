@@ -92,12 +92,16 @@ export function trackTags(pv) {
   if (canyons) tags.push(`${canyons} canyon${canyons > 1 ? 's' : ''}`);
   const count = (type) => (def.sections || []).filter((x) => x.type === type).length;
   const nt = count('tunnel'), nb = count('bridge'), nj = count('jump'), nf = count('flames');
+  if (def.spatial) tags.unshift('Sensations fortes');
+  for (const [type, one, many] of [['tube', 'tube', 'tubes'], ['spine', 'cylindre', 'cylindres'], ['loop', 'looping', 'loopings'], ['twist', 'vrille', 'vrilles'], ['dive', 'plongée', 'plongées'], ['wall', 'mur', 'murs'], ['gap', 'vol', 'vols']]) {
+    const k = count(type); if (k) tags.push(`${k} ${k > 1 ? many : one}`);
+  }
   if (nt) tags.push(`${nt} tunnel${nt > 1 ? 's' : ''}`);
   if (nb) tags.push(`${nb} pont${nb > 1 ? 's' : ''}`);
   if (nj) tags.push(`${nj} saut${nj > 1 ? 's' : ''}`);
   if (nf) tags.push('Flammes');
   if (canyons) tags.push('Tireurs');
-  if (th.elevated) tags.push('Piste suspendue');
+  if (th.elevated && !def.spatial) tags.push('Piste suspendue');
   if (th.water && th.water.lava) tags.push('Lave');
   const w = !th.weather ? [] : Array.isArray(th.weather) ? th.weather : [th.weather];
   for (const k of w) if (WEATHER_LABELS[k]) tags.push(WEATHER_LABELS[k]);

@@ -7,7 +7,8 @@ import { spring, springTo, easeInOut, shakeNoise } from './feel/curves.js';
 
 const look = new THREE.Vector3();
 const base = new THREE.Vector3();
-const smp = {};
+const smp = {}, rail = {};
+const up = new THREE.Vector3(), ahead = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
 const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
 // Force des secousses : réglage du joueur (0..1) s'il existe, sinon coupées quand le système demande moins de mouvement.
@@ -21,7 +22,7 @@ function initState(cam, p) {
     t: 0, yaw: spring(p.yaw), dist: spring(15.5), y: spring(p.pos.y + 4.4), roll: spring(), fov: spring(cam.fov),
     ahead: spring(), kick: spring(), headX: spring(), headZ: spring(), headY: spring(),
     speed: p.speed, vy: 0, py: p.pos.y, boost: false,
-    x: p.pos.x, z: p.pos.z,
+    x: p.pos.x, z: p.pos.z, up: null, latS: spring(p.lateral), w: 0,
     intro: 0, idle: false, skip: false, skipT: 0, orbit: 0, orbitT: 0, orbitA: 0,
   };
 }
@@ -29,6 +30,7 @@ function initState(cam, p) {
 // Angle entre le nez du pod et la direction de la piste plus loin : c'est là que le pilote regarde.
 function lookAhead(track, p, spd) {
   if (p.destroyed || p.wrongWayTime > 0.5) return 0;
+  if (track.spatial) return clamp(track.curvAt(p.trackS + 20 + spd * 0.3) * (14 + spd * 0.22) + p.psi * -0.35, -0.5, 0.5);
   track.sample(p.trackS + 30 + spd * 0.45, clamp(p.lateral * 0.4, -8, 8), smp);
   const a = wrapAngle(Math.atan2(-(smp.x - p.pos.x), -(smp.z - p.pos.z)) - p.yaw);
   return clamp(a, -0.6, 0.6);
@@ -61,7 +63,7 @@ export function updateRaceCamera(ctx, dt) {
   if (!ctx.xr) {
     // recadrage : nouvelle course, changement de vue, ou pod replacé loin de sa position précédente
     let s = cam.s;
-    if (!s || !cam.y || cam.race !== race || Math.abs(p.pos.x - s.x) + Math.abs(p.pos.z - s.z) > 60) {
+    if (!s || !cam.y || cam.race !== race || Math.abs(p.pos.x - s.x) + Math.abs(p.pos.z - s.z) > 60 + Math.abs(p.speed) * dt * 2) {
       initState(cam, p);
       s = cam.s;
       cam.race = race;
@@ -119,7 +121,40 @@ function cockpitCamera(camera, s, p, race, sf, k, acc, ay, dt) {
   s.intro = 0; s.orbit = 0;
 }
 
+// Circuit spatial : la caméra suit le rail de la piste derrière le glisseur et partage son « haut », avec un léger retard
+// qui laisse sentir la rotation. Elle ne quitte jamais l'intérieur d'un tube.
+function railCamera(camera, s, p, race, track, sf, acc, calm, dt) {
+  springTo(s.dist, 15.5 + sf * 3 + clamp(acc * 0.028, -2.2, 1.6), 5, 0.9, dt);
+  springTo(s.roll, -p.bank * 0.15, 7, 0.9, dt);
+  const w = track.wrapAt(p.hint);
+  if (w) s.latS.x = p.lateral - track.wrapLat(p.lateral - s.latS.x, w); // la bande se répète : on garde le tour le plus proche
+  springTo(s.latS, p.lateral, 7.5, 1, dt);
+  const e = track.width[p.hint] / 2 - 1.5, c = track.curl[p.hint];
+  const lat = (w ? s.latS.x : clamp(s.latS.x, -e, e)) + s.kick.x * 0.5;
+  const h = Math.min((p.tumble ? 6 : Math.max(1.6, p.h + 2.9)) - sf * 0.5, c > 0 ? 0.8 / c : 1e3);
+  const q = track.pose(p.trackS - s.dist.x, lat, h, rail);
+  base.copy(q.p);
+  if (!s.up) s.up = q.U.clone();
+  up.copy(q.U).add(p.up).normalize();
+  s.up.lerp(up, 1 - Math.exp(-9 * dt)).normalize();
+  ahead.copy(q.T).add(p.fwd).normalize();
+  look.copy(p.pos).addScaledVector(ahead, 12).addScaledVector(p.up, 1.2).addScaledVector(p.rgt, -s.ahead.x * 3);
+  const cine = cinematic(s, p, race, calm, dt);
+  if (cine > 0) {
+    const a = s.orbitA, r = 21;
+    look.lerp(p.pos, cine);
+    ahead.copy(p.pos).addScaledVector(p.fwd, -Math.cos(a) * r).addScaledVector(p.rgt, Math.sin(a) * r).addScaledVector(p.up, 5.2);
+    if (!w) base.lerp(ahead, cine);
+  }
+  camera.position.copy(base);
+  camera.up.copy(s.up);
+  camera.lookAt(look);
+  camera.up.copy(Y);
+  camera.rotateZ(s.roll.x * (1 - cine));
+}
+
 function chaseCamera(camera, cam, s, p, race, track, sf, k, acc, calm, dt) {
+  if (track.spatial && race.state !== 'countdown') { cam.y = 1; railCamera(camera, s, p, race, track, sf, acc, calm, dt); return; }
   const target = s.yaw.x + wrapAngle(p.yaw + s.ahead.x * 0.3 - s.yaw.x);
   springTo(s.yaw, target, 9.5, 1, dt);
   cam.yaw = s.yaw.x;
@@ -149,7 +184,7 @@ function chaseCamera(camera, cam, s, p, race, track, sf, k, acc, calm, dt) {
     base.z = lerp(base.z, p.pos.z + Math.cos(a) * r, c);
   }
   camera.position.copy(base);
-  collide(camera.position, cam, track, p);
+  if (!track.spatial) collide(camera.position, cam, track, p);
   camera.lookAt(look);
   camera.rotateZ(s.roll.x * (1 - c));
 }
@@ -174,11 +209,22 @@ function cinematic(s, p, race, calm, dt) {
   return 0;
 }
 
+// Circuits spatiaux en VR : la vignette se referme aussi quand le repère du glisseur tourne vite (looping, vrille, tube).
+function spinRate(ctx, p) {
+  if (!p.quat) return 0;
+  const c = ctx.cam, now = performance.now(), dt = Math.min(0.1, (now - (c.qT || now)) / 1000);
+  c.q0 = c.q0 || p.quat.clone();
+  const w = dt > 0 ? c.q0.angleTo(p.quat) / dt : 0;
+  c.q0.copy(p.quat); c.qT = now;
+  c.qw = (c.qw || 0) + (Math.min(w, 4) - (c.qw || 0)) * Math.min(1, dt * 6);
+  return clamp((c.qw - 0.35) * 0.55, 0, 0.8);
+}
+
 function updateVignette(ctx, p, race, spd, sf) {
   const u = ctx.vignette.material.uniforms;
   const dmg = race.flashDamage || 0;
   if (ctx.xr) {
-    const turn = ctx.settings.vignette ? clamp(Math.abs(p.bank) * 1.4 + (p.scraping > 0.5 ? 0.3 : 0), 0, 1) * clamp(spd / 80, 0, 1) : 0;
+    const turn = ctx.settings.vignette ? clamp(Math.abs(p.bank) * 1.4 + (p.scraping > 0.5 ? 0.3 : 0) + spinRate(ctx, p), 0, 1) * clamp(spd / 80, 0, 1) : 0;
     const s = Math.max(turn * 0.95, dmg * 0.8);
     const inner = Math.tan(THREE.MathUtils.degToRad(58 - 28 * turn));
     u.uInner.value = inner;

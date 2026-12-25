@@ -5,6 +5,7 @@ import { clamp, lerp, smoothstep } from '../util.js';
 import { bake } from '../gfx/bake.js';
 import { T } from '../gfx/tier.js';
 import { geoMat } from '../gfx/geo/mat.js';
+import { buildCliffTerrain } from '../spatial/cliff.js';
 import { vnoise2, vfbm2, ridged2 } from '../gfx/geo/noise.js';
 
 export const WORLD = 9216; // côté du monde (m) : 2048 x 4,5 m
@@ -118,6 +119,7 @@ export class Relief {
 
   height(x, z) {
     const env = this.env;
+    if (env.ground) return env.ground(x, z);
     if (env.elevated) return env.elevated.floorY;
     const n = env.grid.nearest(x, z, 300, this.n);
     let nat = this.base + this.shape(x, z) * this.amp - 1.6;
@@ -197,6 +199,8 @@ export function* terrainSteps(env) {
   const th = env.theme, B = env.biome;
   env.terrainTiles = [];
   const mat = geoMat({ vertexColors: true, layer: B.layers[0], layer2: B.layers[1], blend: 'attribute', mapping: 'world', roughness: 0.96, emissiveK: 0.35, lightmap: !!bake.terrainUV });
+  if (env.elevated && env.elevated.void) return; // l'espace : rien dessous
+  if (env.ground) { buildCliffTerrain(env); return; }
   if (env.elevated) { // ville ou mer lointaine sous une piste suspendue
     const g = new THREE.PlaneGeometry(WORLD, WORLD, 32, 32);
     g.rotateX(-Math.PI / 2); g.setAttribute('aBlend', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1)); g.translate(env.center.x, env.elevated.floorY, env.center.z);

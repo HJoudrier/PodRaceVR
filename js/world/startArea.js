@@ -218,7 +218,7 @@ export function buildStartArea(env) {
 // Au loin, la zone de départ se fond dans la brume : on cesse de la soumettre (foule d'abord).
 export function updateStartArea(env, camPos) {
   const t = env.track, d = Math.hypot(camPos.x - t.px[0], camPos.z - t.pz[0]);
-  const near = d < Math.min(1500, env.theme.fogFar * 0.8);
+  const near = d < 1500;
   for (const m of env.startMeshes) m.visible = near;
   env.crowd.visible = d < 520;
 }

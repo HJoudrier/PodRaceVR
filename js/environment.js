@@ -7,6 +7,7 @@ import { propsSteps, updateProps } from './world/scatter.js';
 import { buildStartArea, updateStartArea } from './world/startArea.js';
 import { Weather, Traffic } from './weather.js';
 import { biomeOf } from './gfx/geo/biomes.js';
+import { cliffGround } from './spatial/cliff.js';
 
 // Grille spatiale des échantillons de piste : distance rapide à la piste pour le terrain et le décor.
 // Recherche par anneaux de cellules, arrêtée dès que l'anneau suivant ne peut plus contenir de point plus proche.
@@ -84,6 +85,7 @@ export class Environment {
     this.elevated = th.elevated || null;
     this.waterLevel = track.waterLevel !== null ? track.waterLevel : -Infinity;
     this.biome = biomeOf(track.def.id);
+    this.ground = th.panorama === 'falls' ? cliffGround(track) : null; // falaises sous une piste suspendue
     this.relief = new Relief(this);
   }
 

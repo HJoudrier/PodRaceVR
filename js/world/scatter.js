@@ -110,9 +110,10 @@ export function placeProps(env) {
       if (!P.small && def.kind !== 'cloud' && !space.free(x, z, footR)) continue;
       if (P.yRange) y = lerp(P.yRange[0], P.yRange[1], rnd());
       else if (y === null) {
-        y = env.elevated ? floorY : env.heightAt(x, z);
-        if (!env.elevated && th.water && !P.inWater && y < env.waterLevel + 0.4) continue;
-        if (!env.elevated && place !== 'far') {
+        y = env.elevated && !env.ground ? floorY : env.heightAt(x, z);
+        const land = !env.elevated || env.ground;
+        if (land && th.water && !P.inWater && y < env.waterLevel + 0.4) continue;
+        if (land && place !== 'far') {
           // pente : les arbres évitent les versants raides, tout s'enfonce assez pour ne pas flotter
           const h = Math.max(1, clearR), gx = (env.heightAt(x + h, z) - y) / h, gz = (env.heightAt(x, z + h) - y) / h, sl = Math.hypot(gx, gz);
           if (def.kind === 'tree' && sl > 0.7) continue;

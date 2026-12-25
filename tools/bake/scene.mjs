@@ -6,7 +6,7 @@ import { shBasis } from './integrate.mjs';
 const THREE = await import('three'); // après hooks.mjs : un import statique serait résolu trop tôt
 
 const { getTrackDef, TRACKS } = await import('../../js/tracks/index.js');
-const { Track } = await import('../../js/track.js');
+const { createTrack } = await import('../../js/spatial/index.js');
 const { Environment } = await import('../../js/environment.js');
 const { buildTerrain } = await import('../../js/world/terrain.js');
 const { buildProps } = await import('../../js/world/scatter.js');
@@ -59,8 +59,8 @@ export function surface(b) {
 function lighting(theme) {
   const sunDir = new THREE.Vector3(...theme.sunDir).normalize();
   if (sky) {
-    const s = sky.sunLight(theme);
-    return { source: 'atmosphère', sunDir: new THREE.Vector3(...s.dir), sun: Array.from(s.color), sh: Float64Array.from(sky.skySH(theme).flat()), radiance: (dir, o) => sky.skyRadiance(theme, dir, o) };
+    const s = sky.sunLight(theme), fill = sky.fillLight(theme);
+    return { source: 'atmosphère', sunDir: new THREE.Vector3(...s.dir), sun: Array.from(s.color), sh: Float64Array.from(sky.skySH(theme).flat()), radiance: (dir, o) => { sky.skyRadiance(theme, dir, o); for (let q = 0; q < 3; q++) o[q] += fill[q] / Math.PI; return o; } };
   }
   const s = lin(theme.sunColor), k = theme.sunIntensity * 1.6;
   const top = lin(theme.skyTop).lerp(lin(theme.hemiSky), 0.35), hor = lin(theme.skyHorizon).lerp(lin(theme.hemiSky), 0.35);
@@ -91,7 +91,7 @@ export function shIrradiance(c, x, y, z) {
 
 // ---------------------------------------------------------------- géométrie
 export function buildScene(id, log = () => {}) {
-  const track = new Track(getTrackDef(id));
+  const track = createTrack(getTrackDef(id));
   track.build();
   const env = new Environment(new THREE.Scene(), track, { density: DENSITY });
   const attempt = (name, fn) => { try { fn(); return true; } catch (e) { log(`  ${name} ignoré : ${e.message}`); return false; } };
@@ -125,10 +125,10 @@ export function buildScene(id, log = () => {}) {
     meshes.push({ g, idx, fn: surface(m.userData.bake), start });
   }
   // terrain : grille alignée sur les texels indirects (2 cellules de la carte)
-  const T = atlas.terrain, nx = T.nx / 2, nz = T.nz / 2, tp = new Float32Array((nx + 1) * (nz + 1) * 3), ti = new Uint32Array(nx * nz * 6);
+  const space = env.elevated && env.elevated.void, T = atlas.terrain, nx = T.nx / 2, nz = T.nz / 2, tp = new Float32Array((nx + 1) * (nz + 1) * 3), ti = new Uint32Array(nx * nz * 6);
   for (let j = 0, o = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = T.x0 + i * 2 * T.cell, z = T.z0 + j * 2 * T.cell;
-    tp[o++] = x; tp[o++] = env.heightAt(x, z); tp[o++] = z;
+    tp[o++] = x; tp[o++] = space ? -1e5 : env.heightAt(x, z); tp[o++] = z; // dans l'espace, rien ne cache le ciel du dessous
   }
   for (let j = 0, o = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
@@ -212,7 +212,7 @@ export function buildScene(id, log = () => {}) {
   const planes = [];
   if (th.water) planes.push(th.water.lava ? plane(env.waterLevel, soft(lin(th.water.color)), 0, LAVA) : plane(env.waterLevel, lin(th.water.color), 0.6));
   if (th.clouds) planes.push(plane(th.clouds.y, lin(th.clouds.color), 0.8));
-  planes.push(plane(env.elevated ? env.elevated.floorY : env.baseline - 12, gc, 1, 0, 1)); // seulement si le rayon n'a rien touché
+  if (!space) planes.push(plane(env.elevated ? env.elevated.floorY : env.baseline - 12, gc, 1, 0, 1)); // seulement si le rayon n'a rien touché
 
   log(`  ${nT} triangles (${extra + props} d'occulteurs), ${track.lamps.length} luminaires, lumière : ${light.source}`);
   return { track, env, atlas, position, index, triLm, triFlag, triN, meshes, lamps, light, planes: Float64Array.from(planes.flat()), nT };

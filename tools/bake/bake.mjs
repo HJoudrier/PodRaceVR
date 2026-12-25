@@ -97,6 +97,10 @@ export async function solve(scene, { spp = 96, workers = 3, log = () => {} } = {
   // sondes : quelques positions latérales et hauteurs, tous les `every` échantillons
   const nS = Math.floor(track.N / PROBES.every), nP = nS * PROBES.lat.length * PROBES.h.length, probeP = sab(Float32Array, nP * 3), f = {};
   for (let s = 0, o = 0; s < nS; s++) {
+    if (track.spatial) {
+      for (const l of PROBES.lat) for (const h of PROBES.h) { track.probePoint((s * track.N) / nS, l, h, f.o || (f.o = [])); probeP[o++] = f.o[0]; probeP[o++] = f.o[1]; probeP[o++] = f.o[2]; }
+      continue;
+    }
     track.frameAt((s * track.N) / nS, f);
     const tn = track.tunnel[f.i] ? track.tunnels.find((t) => (f.i - t.i0 + track.N) % track.N <= (t.i1 - t.i0 + track.N) % track.N) : null;
     for (const l of PROBES.lat) for (const h of PROBES.h) {

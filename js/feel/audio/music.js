@@ -12,6 +12,7 @@ const STYLE = {
   oumzara: ['phrygien', 38, 112], kaldrun: ['mineur', 36, 104], tirnavel: ['dorien', 41, 108], orokhal: ['phrygien', 35, 116], ayurelle: ['lydien', 41, 106],
   nexahl: ['mineur', 40, 122], marlowai: ['mineur', 38, 110], moorvash: ['dorien', 37, 100], karrokhesh: ['phrygien', 40, 114], elorun: ['lydien', 43, 104],
   hukkaroth: ['dorien', 38, 106], ruxhal: ['mineur', 39, 112], halkarim: ['phrygien', 41, 116], tahuriki: ['mixo', 43, 108], ixmaru: ['dorien', 40, 112], hyphael: ['lydien', 38, 110],
+  nerevoss: ['phrygien', 36, 118], orbea: ['lydien', 40, 124], cascavel: ['mixo', 41, 120], ossuaria: ['phrygien', 38, 110], chronaxis: ['mineur', 37, 126], tempestria: ['mineur', 39, 120],
 };
 // degrés de la gamme par mesure (8 mesures)
 const PROGRESSIONS = [[0, 0, 5, 5, 3, 3, 6, 6], [0, 0, 2, 2, 5, 5, 6, 4], [0, 0, 6, 6, 5, 5, 4, 4], [0, 3, 0, 3, 5, 6, 0, 0]];

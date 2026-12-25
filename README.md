@@ -8,7 +8,7 @@ HTML + CSS + JavaScript, sans étape de build.
 
 ## Contenu
 
-- **16 circuits sur 16 planètes**, à choisir dans le hangar (bouton **CHOISIR LE CIRCUIT**). Chaque circuit a son
+- **22 circuits sur 22 planètes**, dont **6 circuits « sensations fortes »** (voir plus bas), à choisir dans le hangar (bouton **CHOISIR LE CIRCUIT**). Chaque circuit a son
   style de tracé (**rapide** : longues courbes et lignes droites ; **technique** : virages serrés enchaînés, piste
   étroite ; **mixte**), ses mécaniques et son ambiance :
 
@@ -30,6 +30,24 @@ HTML + CSS + JavaScript, sans étape de build.
 | Tahuriki | Lagons Tropicaux | mixte | d'île en île : 3 ponts au-dessus des lagons, 2 sauts au-dessus de l'eau, falaise gardée |
 | Ixmaru | Temples de la Jungle | technique | souterrain sous un temple éclairé aux torches, pont sur la rivière, 2 sauts, ruines gardées |
 | Hyphael | Jardins Fongiques | technique | geysers et jets de spores toxiques, tunnel organique lumineux, 2 sauts |
+
+### Circuits « sensations fortes »
+
+La piste s'y tord dans toutes les directions : la caméra et le glisseur suivent sa surface, plus le sol.
+
+| Planète | Circuit | Ce qu'il a d'unique | Obstacles | Panorama |
+|---|---|---|---|---|
+| Nerevoss | Artère Abyssale | tube de verre : on roule au mur et au plafond, sur 360° | hélices tournantes | abysse, cétacés lumineux, méduses |
+| Orbéa | Ruban de Möbius | un tour parcourt les deux faces du même ruban, magnétique | arcs électriques, blocs à la dérive | géante à anneaux, station en rotation, astéroïdes |
+| Cascavel | Chute Libre | plongée de 390 m, looping, mur à 62°, vol au-dessus du fleuve | éboulis, pendules | cirque de cascades géantes, arc-en-ciel |
+| Ossuaria | Dos du Léviathan | on roule à l'**extérieur** d'une colonne vertébrale | côtes et épines d'os | squelette géant, vol à travers la gueule du crâne |
+| Chronaxis | Horlogerie Titanesque | tracé en huit qui se croise, deux vrilles complètes | pendules, presses, portes | engrenages, cadran géant, coulées de métal |
+| Tempestria | Œil du Cyclone | deux tours d'hélice puis 400 m de vol plané dans l'œil | rafales, débris, arcs | mur du cyclone, éclairs |
+
+- **Adhérence** : elle croît avec la vitesse. Trop lent la tête en bas, on se décroche : dans le tube, on retombe au fond ;
+  sous la colonne, c'est la chute et une remise en piste.
+- **Plaques d'accélération** au sol : un coup de fouet d'environ 1,3 s.
+- **Sauts** : il faut arriver assez vite, sinon on passe sous la réception.
 
 - **Mécaniques de parcours** :
   - **Tunnels et souterrains** : grottes de glace, tubes de lave, tunnel sous un lac, coques d'épaves, troncs creux,
@@ -194,6 +212,12 @@ Captures et mesures (nécessite Playwright) :
 node tools/shot.mjs --out shots --tracks oumzara --quality haute
 ```
 
+Tests des circuits spatiaux (géométrie, adhérence, chutes, sauts, tour complet ; `--tracks a,b` pour n'en tester que certains) :
+
+```bash
+node tools/spatial/test.mjs
+```
+
 Essai de la VR sans casque (les deux yeux reçoivent-ils l'image ?) :
 
 ```bash
@@ -228,7 +252,8 @@ js/photo/             mode photoréaliste (photo.html), moteur WebGPU dans lib/p
 js/world/             ciel, eau, terrain, répartition des décors, zone de départ
 js/track.js           spline, géométrie de la piste et des falaises, requêtes de position
 js/sections.js        tunnels et souterrains
-js/tracks/            circuits, thèmes des 16 planètes, générateur de tracés
+js/spatial/           circuits spatiaux : repère de surface, adhérence, obstacles mobiles, panoramas
+js/tracks/            circuits, thèmes des 22 planètes, générateur de tracés
 js/podModel.js        glisseurs ; js/raiders.js : pillards ; js/hazards.js : jets de flammes
 js/racer.js           physique du joueur, pilotage de l'IA ; js/race.js : déroulement de la course
 js/damage.js          systèmes, avaries, incendies, réparation
@@ -245,5 +270,9 @@ et un `theme` qui ne redéfinit que ce qui change par rapport au
 thème par défaut (`js/tracks/common.js`) : ciel, soleils, planète dans le ciel, sol, eau ou lave, piste suspendue,
 barrières, strates des falaises, façades, décors, météo, trafic, couleurs des tireurs. On peut aussi donner
 directement des `points` dessinés à la main, comme pour Oumzara.
+
+Un circuit spatial se déclare dans `js/tracks/spatial.js` : des `points` [x, y, z, largeur, dévers], des `sections` (`tube`, `spine`,
+`loop`, `twist`, `wall`, `dive`, `gap`, `gust`), des `movers` (obstacles, voir `js/spatial/movers.js`), des `pads`, et
+`theme.panorama` (grand décor, `js/spatial/panorama.js`).
 
 Précalculer ensuite l'éclairage du nouveau circuit (voir *Outils*) ; sans fichier, le jeu utilise un éclairage neutre.

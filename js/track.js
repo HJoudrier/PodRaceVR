@@ -53,6 +53,12 @@ const LAYERS = {
   tahuriki: { ground: 'sand', cliff: 'cliff', arch: 'rock', road: 'sand' },
   ixmaru: { ground: 'moss', cliff: 'cliff', arch: 'rock', road: 'mud' },
   hyphael: { ground: 'moss', cliff: 'rock', arch: 'moss', road: 'mud' },
+  nerevoss: { ground: 'mud', cliff: 'rock', arch: 'metalPainted', road: 'metalPainted' },
+  orbea: { ground: 'metal', cliff: 'metal', arch: 'metalPainted', road: 'metalPainted' },
+  cascavel: { ground: 'grass', cliff: 'cliff', arch: 'metalPainted', road: 'asphalt' },
+  ossuaria: { ground: 'salt', cliff: 'salt', arch: 'rock', road: 'salt' },
+  chronaxis: { ground: 'metalRusty', cliff: 'metalRusty', arch: 'metalPainted', road: 'metalPainted' },
+  tempestria: { ground: 'concrete', cliff: 'metalPainted', arch: 'metalPainted', road: 'asphalt' },
 };
 
 // Tube balayé le long d'un chemin plan (XY) : arches, ponts naturels, nervures. Le relief additionne de grosses
@@ -81,7 +87,7 @@ export function sweepTube(path, radii, sides, amp, seed, { flat = 1, ledge = 0 }
   return { R, C, pos, length: len, girth: (Math.PI * 2 * radii.reduce((x, y) => x + y, 0)) / R };
 }
 
-const TEX_LEN = 30;          // longueur de piste couverte par une répétition de la texture
+export const TEX_LEN = 30;   // longueur de piste couverte par une répétition de la texture
 const CHUNK = 40;            // échantillons par tronçon (~120 m)
 const SH_TEX = 8, ROAD_TEX = 72, STRIP = ROAD_TEX + 2 * SH_TEX; // texels de la bande de piste, en travers
 
@@ -91,6 +97,26 @@ export class Track {
     this.theme = def.theme;
     this.railed = this.theme.edge === 'rails';     // barrières continues : impossible de sortir de la piste
     this.elevated = this.theme.elevated || null;   // piste suspendue au-dessus du vide / de l'eau
+    this.layout(def);
+
+    const N = this.N;
+    let minY = Infinity, maxY = -Infinity, sumY = 0;
+    for (let i = 0; i < N; i++) { minY = Math.min(minY, this.py[i]); maxY = Math.max(maxY, this.py[i]); sumY += this.py[i]; }
+    this.minY = minY; this.maxY = maxY; this.avgY = sumY / N;
+    // niveau de l'eau : sous le point le plus bas de la piste à l'air libre (les souterrains peuvent passer dessous)
+    let minOpen = Infinity;
+    for (let i = 0; i < N; i++) if (!this.tunnel[i]) minOpen = Math.min(minOpen, this.py[i]);
+    if (!isFinite(minOpen)) minOpen = minY;
+    const wt = this.theme.water;
+    this.waterLevel = wt ? (wt.level ?? minOpen + (wt.offset ?? -3)) : null;
+    this.obstacles = [];
+    this.archSpans = []; // positions (index) des arches, pour le son "whoosh"
+    this.group = new THREE.Group();
+    this.group.name = 'track';
+  }
+
+  // Échantillonne le tracé et calcule repères, courbure et sections (SpatialTrack en donne une version à repère 3D).
+  layout(def) {
     const cps = def.points;
     this.nCP = cps.length;
     const pts = cps.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
@@ -145,20 +171,6 @@ export class Track {
     }
 
     this.applySections(def.sections || []);
-
-    let minY = Infinity, maxY = -Infinity, sumY = 0;
-    for (let i = 0; i < N; i++) { minY = Math.min(minY, this.py[i]); maxY = Math.max(maxY, this.py[i]); sumY += this.py[i]; }
-    this.minY = minY; this.maxY = maxY; this.avgY = sumY / N;
-    // niveau de l'eau : sous le point le plus bas de la piste à l'air libre (les souterrains peuvent passer dessous)
-    let minOpen = Infinity;
-    for (let i = 0; i < N; i++) if (!this.tunnel[i]) minOpen = Math.min(minOpen, this.py[i]);
-    if (!isFinite(minOpen)) minOpen = minY;
-    const wt = this.theme.water;
-    this.waterLevel = wt ? (wt.level ?? minOpen + (wt.offset ?? -3)) : null;
-    this.obstacles = [];
-    this.archSpans = []; // positions (index) des arches, pour le son "whoosh"
-    this.group = new THREE.Group();
-    this.group.name = 'track';
   }
 
   nearestIndex(x, z) {
@@ -1000,13 +1012,13 @@ Track.PLATEAU = [9, 13, 20, 30, 44, 58, 68, 78, 88, 96];
 
 // ---------------------------------------------------------------- petites géométries
 // Solide de révolution à facettes adoucies (le chanfrein vient du profil lui-même). prof = [[rayon, hauteur], ...] de bas en haut.
-function lathe(prof, sides) {
+export function lathe(prof, sides) {
   const g = new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), sides);
   g.deleteAttribute('uv');
   return g;
 }
 
-function tint(g, c) {
+export function tint(g, c) {
   const n = g.attributes.position.count;
   if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   const a = g.attributes.color.array;
@@ -1014,7 +1026,7 @@ function tint(g, c) {
 }
 
 // Objet détaillé de près, version simplifiée à moyenne distance, rien au loin.
-function addPair(part, key, geo, low, m, lm) {
+export function addPair(part, key, geo, low, m, lm) {
   part.add(key, geo.clone().applyMatrix4(m), lm, [null, null]);
   const g = low.clone().applyMatrix4(m), n = g.index.count;
   part.add(key, g, lm, [Array.from(g.index.array), null]);

@@ -7,6 +7,7 @@ const TABLE = {
   ayurelle: ['dirt', 'grass'], nexahl: ['metal', 'metal'], marlowai: ['metal', 'metal'], moorvash: ['dirt', 'grass'],
   karrokhesh: ['rock', 'sand'], elorun: ['metal', 'metal'], hukkaroth: ['dirt', 'grass'], ruxhal: ['sand', 'sand'],
   halkarim: ['salt', 'salt'], tahuriki: ['sand', 'grass'], ixmaru: ['dirt', 'grass'], hyphael: ['dirt', 'grass'],
+  nerevoss: ['metal', 'metal'], orbea: ['metal', 'metal'], cascavel: ['metal', 'metal'], ossuaria: ['rock', 'rock'], chronaxis: ['metal', 'metal'], tempestria: ['metal', 'metal'],
 };
 const DEFAULT = ['sand', 'sand'];
 

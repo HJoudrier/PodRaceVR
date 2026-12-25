@@ -9,6 +9,7 @@ import { haptics } from './feel/haptics.js';
 import { shakeScale } from './camera.js';
 import { surfaceAt, roadSurface } from './feel/surface.js';
 import { waterRipple } from './world/water.js';
+import { spatialCollisions } from './spatial/drive.js';
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -295,11 +296,13 @@ export class Race {
   }
 
   respawn(racer) {
+    const t = this.track;
     // après une chute : on repart après le trou, sans réparation gratuite ; après une explosion : un peu en arrière
     const fell = racer.respawnAt !== undefined;
-    const back = fell ? racer.respawnAt : racer.distance - 20;
-    const s = this.track.wrapS(back);
-    racer.placeOnTrack(this.track, s, 0);
+    let back = fell ? racer.respawnAt : racer.distance - 20;
+    if (t.spatial) back = t.safeS(back); // jamais la tête en bas ni au bord d'un vol
+    const s = t.wrapS(back);
+    racer.placeOnTrack(t, s, 0, t.spatial ? 55 : 0);
     racer.distance = back;
     racer.trackS = s;
     racer.destroyed = false;
@@ -338,7 +341,7 @@ export class Race {
     if (racer.isPlayer) {
       haptics.play('fall');
       this.trauma(0.7);
-      const sub = w ? (w.lava ? 'Englouti par la lave…' : "Plouf ! L'équipe de secours vous repêche…") : 'Trop lent pour franchir le saut…';
+      const sub = t.spatial && !J ? "Plus assez d'adhérence : gardez de la vitesse" : w ? (w.lava ? 'Englouti par la lave…' : "Plouf ! L'équipe de secours vous repêche…") : 'Trop lent pour franchir le saut…';
       this.hud.message('CHUTE !', sub, 2.2, 'danger');
       this.cockpitHud.message('CHUTE !', sub, 2.2, '#ff6644');
     }
@@ -354,7 +357,7 @@ export class Race {
       this.audio.land(k, racer.surface);
       haptics.play('land', k);
     }
-    this.effects.landing(_v2.set(racer.pos.x, racer.groundY + 0.3, racer.pos.z), racer.vel, clamp(vImpact / 32, 0, 1)); // lot VFX : couronne de poussière
+    if (!this.track.spatial) this.effects.landing(_v2.set(racer.pos.x, racer.groundY + 0.3, racer.pos.z), racer.vel, clamp(vImpact / 32, 0, 1)); // lot VFX : couronne de poussière
     this.checkDestroyed(racer);
   }
 
@@ -375,13 +378,46 @@ export class Race {
     this.checkDestroyed(racer);
   }
 
+  // Circuits spatiaux : rideau d'arc électrique, plaque d'accélération, long vol, décrochage au plafond.
+  onArc(racer, side) {
+    racer.damage.applyHit(6 + Math.random() * 4, -side, 'laser', this.time);
+    this.effects.flash(racer.pos, this.track.theme.movers?.glow ?? 0x8ab8ff, 9);
+    this.effects.sparks(racer.pos, null, 26, 30);
+    racer.jolt(side, 0.4);
+    if (racer.isPlayer) { this.notice('ARC ÉLECTRIQUE !'); this.trauma(0.5); this.flashDamage = 0.5; this.lastContact = this.time; this.audio.laserHit(); haptics.play('laser', 0.8, side); }
+    this.checkDestroyed(racer);
+  }
+
+  onPad(racer) {
+    if (!racer.isPlayer) return;
+    this.audio.boostOn(); haptics.play('boost', 1); this.trauma(0.18);
+  }
+
+  onTakeoff(racer) { if (racer.isPlayer) this.notice('VOL PLANÉ : DIRIGEZ-VOUS !'); }
+
+  onUnstick(racer) {
+    if (!racer.isPlayer) return;
+    this.notice('DÉCROCHAGE !'); this.trauma(0.4); haptics.play('fall');
+  }
+
+  notice(msg) { this.hud.alert(msg); this.cockpitHud.alert(msg); }
+
+  // Prévient quand la vitesse ne suffit plus à tenir au plafond.
+  watchStick() {
+    const p = this.player;
+    if (p.stick > 0.4 || p.airborne || p.destroyed || this.time < (this._stickT || 0)) return;
+    this._stickT = this.time + 2.2;
+    this.notice('ADHÉRENCE FAIBLE : ACCÉLÉREZ !');
+    this.audio.alarm();
+  }
+
   // Remet le joueur au centre de la piste (bouton "replacer").
   resetPlayer() {
     const p = this.player;
     if (p.destroyed || this.state !== 'race') return;
-    const s = this.track.wrapS(p.distance);
-    const keepDist = p.distance;
-    p.placeOnTrack(this.track, s, 0);
+    const keepDist = this.track.spatial ? this.track.safeS(p.distance) : p.distance;
+    const s = this.track.wrapS(keepDist);
+    p.placeOnTrack(this.track, s, 0, this.track.spatial ? 40 : 0);
     p.distance = keepDist;
     p.trackS = s;
     p.hitCooldown = 1;
@@ -389,6 +425,7 @@ export class Race {
 
   // ------------------------------------------------------------------ collisions entre pods
   racerCollisions() {
+    if (this.track.spatial) { spatialCollisions(this); return; }
     const rs = this.racers;
     for (let i = 0; i < rs.length; i++) {
       const a = rs[i];
@@ -540,6 +577,8 @@ export class Race {
     }
     this.raiders.update(dt, this);
     if (this.hazards) this.hazards.update(dt, this, this.camPos || this.player.pos);
+    if (this.track.movers) this.track.movers.update(dt, this.camPos || this.player.pos);
+    if (this.track.spatial) this.watchStick();
     this.playerCovered = !!this.track.tunnel[p.hint];
     p.surface = surfaceAt(this.track, p);
     this.updateDraft(dt);
@@ -560,7 +599,7 @@ export class Race {
   // Lancement au feu vert : v = élan donné au joueur (m/s).
   launch(v, cannon) {
     const p = this.player;
-    if (v) p.vel.copy(p.forward(_v)).multiplyScalar(v);
+    if (v) { p.vel.copy(p.forward(_v)).multiplyScalar(v); p.vF = v; }
     if (cannon) { this.audio.boostOn(); haptics.play('go'); this.trauma(0.25); }
     this.hud.message('PARTEZ !', cannon ? 'Départ canon !' : '', 1.2, 'go');
     this.cockpitHud.message('PARTEZ !', cannon ? 'Départ canon !' : '', 1.2, '#7dff8a');
@@ -577,7 +616,7 @@ export class Race {
           let ds = (o.distance - r.distance) % L;
           if (ds > L / 2) ds -= L; else if (ds < -L / 2) ds += L;
           if (ds < 8 || ds > 48) continue;
-          const side = Math.abs(o.lateral - r.lateral);
+          const side = Math.abs(this.track.spatial ? this.track.wrapLat(o.lateral - r.lateral, this.track.wrapAt(r.hint)) : o.lateral - r.lateral);
           if (side < 5) best = Math.max(best, (1 - ds / 60) * (1 - side / 7));
         }
       }
@@ -601,13 +640,22 @@ export class Race {
       const gap = Math.abs(o.lat - p.lateral) - o.r - 2.7;
       if (gap > 0 && gap < 2) side = Math.sign(o.lat - p.lateral) || 1;
     }
+    if (t.movers) for (const m of t.movers.items) {
+      let d = m.s - s0;
+      if (d < 0) d += L;
+      if (d >= ds) continue;
+      for (const b of t.movers.blocks(m, t.movers.time, this._gz || (this._gz = []))) {
+        const dl = t.wrapLat(b.lat - p.lateral, m.wrap), gap = Math.abs(dl) - b.half - 2.7;
+        if (gap > 0 && gap < 2) side = Math.sign(dl) || 1;
+      }
+    }
     for (const o of this.racers) {
       if (o === p || o.destroyed) continue;
       // un dépassement (dans un sens ou dans l'autre) au ras de l'adversaire
       const was = o._ahead, now = o.distance > p.distance;
       o._ahead = now;
       if (was === undefined || was === now || Math.abs(o.distance - p.distance) > 12) continue;
-      const gap = Math.abs(o.lateral - p.lateral) - 5.4;
+      const gap = Math.abs(t.spatial ? t.wrapLat(o.lateral - p.lateral, t.wrapAt(p.hint)) : o.lateral - p.lateral) - 5.4;
       if (gap > 0 && gap < 2) side = Math.sign(o.lateral - p.lateral) || 1;
     }
     if (!side || this.time - this.lastContact < 0.4) return;
@@ -680,7 +728,7 @@ export class Race {
       const spd = Math.abs(r.speed);
       // panache de poussière soulevé par les réacteurs
       const near = r.isPlayer || r.pos.distanceToSquared(this.player.pos) < 400 * 400;
-      if (near && spd > 20) {
+      if (near && spd > 20 && !this.track.spatial) {
         const rate = spd * (r.offTrack ? 0.6 : 0.22) * (r.isPlayer ? 0.6 : 1) * this.fxScale;
         r._dustAcc = (r._dustAcc || 0) + rate * dt;
         while (r._dustAcc > 1) {

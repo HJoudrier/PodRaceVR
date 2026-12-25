@@ -66,7 +66,7 @@ installFog();
 // Deux milieux : l'air libre, et le milieu fermé où se trouve la caméra (tunnel, tunnel noyé). setFogMedium(k) passe de l'un à l'autre.
 const open = uAtm.value.map((v) => v.clone()), closed = uAtm.value.map((v) => v.clone());
 
-export function setFogTheme(theme, baseY, underwater) {
+export function setFogTheme(theme, baseY, underwater, murk = null) {
   const m = fogModel(theme);
   open[0].set(m.betaR[0], m.betaR[1], m.betaR[2], m.near);
   open[1].set(m.betaM, 1 / m.height, baseY, 0);
@@ -78,6 +78,7 @@ export function setFogTheme(theme, baseY, underwater) {
     const c = new THREE.Color(underwater), k = Math.max(c.r, c.g, c.b);
     closed[0].set(0.011, 0.0042, 0.0034, 6); closed[1].set(0.0016, 1e-5, 0, 0);
     closed[2].set(c.r / k * 0.1, c.g / k * 0.3, c.b / k * 0.34, open[2].w);
+    if (murk) { closed[0].multiplyScalar(murk.dense).w = murk.near; closed[1].x *= murk.dense; for (const k of ['x', 'y', 'z']) closed[2][k] *= murk.light; } // grands fonds
     for (const i of [3, 4, 5]) closed[i].set(0, 0, 0, i === 4 ? 1 : closed[i].w);
   } else closed[0].w = 260;  // dans un tunnel, l'air proche est limpide : seul l'extérieur vu par la sortie garde sa brume
   setFogMedium(0);

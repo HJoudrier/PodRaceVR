@@ -1,7 +1,9 @@
 // Point d'entrée : rendu, boucle de jeu, caméras, menus, pause, résultats et session WebXR (Meta Quest).
 import * as THREE from 'three';
 import { TRACKS, getTrackDef, trackPreview } from './tracks/index.js';
-import { Track } from './track.js';
+import { createTrack } from './spatial/index.js';
+import { Movers } from './spatial/movers.js';
+import { buildPanorama } from './spatial/panorama.js';
 import { Environment, disposeTree } from './environment.js';
 import { Effects } from './effects.js';
 import { AudioSys } from './audio.js';
@@ -100,7 +102,7 @@ const vignette = (() => {
 })();
 camera.add(vignette);
 
-let track, env, effects, audio, raiders, hazards, input, hud, cockpitHud, menu, touch;
+let track, env, effects, audio, raiders, hazards, panorama = null, input, hud, cockpitHud, menu, touch;
 let touchSeen = false;
 let builtTier = null;      // palier avec lequel le monde actuel a été construit
 let debugCam = null;       // caméra libre des captures (tools/shot.mjs)
@@ -196,13 +198,15 @@ async function buildWorld(id) {
   if (env) env.dispose();
   if (raiders) raiders.dispose();
   if (hazards) hazards.dispose();
+  if (panorama) { panorama.dispose(); panorama = null; }
+  if (track && track.movers) track.movers.dispose();
   dynLights.clear();
   dynShadows.clear();
   chooseTier();
   builtTier = T.name;
   if (!pipeline.active) pipeline.dispose(); // palier sans post-traitement : les cibles HDR du palier précédent sont rendues
   toneMap.setGrade(def.theme.grade);
-  track = new Track(def);
+  track = createTrack(def);
   scene.add(track.build());
   scene.add(decals.build());
   effects.decals = decals;
@@ -212,6 +216,8 @@ async function buildWorld(id) {
   await progress(0.65, 'Pièges et pillards');
   raiders = new Raiders(scene, track, effects, audio).build();
   hazards = new Hazards(scene, track, effects, audio).build();
+  if (track.spatial) track.movers = new Movers(scene, track);
+  panorama = buildPanorama(scene, track);
   if (hud) hud.setTrack(track);
   applyQuality();
   await progress(0.7, 'Textures');
@@ -259,6 +265,7 @@ function registerCasters() {
   if (race) for (const r of race.racers) dynShadows.addCaster(r.model.root);
   else if (showroom) dynShadows.addCaster(showroom.pod.root);
   if (raiders.mesh) dynShadows.addCaster(raiders.mesh);
+  if (track.movers) for (const o of track.movers.meshes) if (o.castShadow) dynShadows.addCaster(o);
   if (env.traffic && env.traffic.mesh) dynShadows.addCaster(env.traffic.mesh);
 }
 
@@ -526,6 +533,7 @@ function beginRace(career = null) {
   pipeline.cut();
   effects.clear();
   hazards.time = 0;
+  if (track.movers) track.movers.time = 0;
   race = new Race({ scene, track, env, effects, audio, raiders, hazards, settings, hud, cockpitHud, career });
   race.fxScale = T.particles;
   registerCasters();
@@ -698,6 +706,7 @@ function loop(time, frame) {
     if (debugCam) placeDebugCam();
     G.uTime.value += dt;
     dynLights.update(race ? listener.pos : camera.position, dt);
+    if (panorama) panorama.update(dt, race ? listener.pos : camera.position);
     env.update(camera, dt, bufSize.y / 2, !!(race && race.playerCovered));
   } catch (e) {
     showError(e);
@@ -719,7 +728,7 @@ function placeDebugCam() {
   const c = debugCam;
   if (camera.parent !== scene) scene.add(camera);
   camera.position.set(c.x, c.y, c.z);
-  camera.rotation.set(c.pitch, c.yaw, 0, 'YXZ');
+  camera.rotation.set(c.pitch, c.yaw, c.roll || 0, 'YXZ');
   camera.fov = c.fov || 70;
   camera.updateProjectionMatrix();
 }
@@ -783,7 +792,8 @@ window.__pod = {
   pipeline, governor, T, G, dynShadows, toneMap, get env() { return env; }, get career() { return careerUI; },
   // caméra fixe : { x, y, z, yaw, pitch, fov } ou { s, h, back } le long de la piste ; null pour revenir au jeu
   setCamera(c) {
-    if (c && c.s !== undefined) { const p = track.sample(c.s, c.lat || 0); c = { x: p.x, y: p.y + (c.h ?? 5), z: p.z, yaw: Math.atan2(-p.tx, -p.tz), pitch: c.pitch ?? -0.05, fov: c.fov }; }
+    if (c && c.s !== undefined && track.spatial) { const q = track.pose(c.s, c.lat || 0, c.h ?? 5, {}), e = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(q.R, q.U, q.T.negate()), 'YXZ'); c = { x: q.p.x, y: q.p.y, z: q.p.z, yaw: e.y, pitch: e.x + (c.pitch ?? -0.05), roll: e.z, fov: c.fov }; }
+    else if (c && c.s !== undefined) { const p = track.sample(c.s, c.lat || 0); c = { x: p.x, y: p.y + (c.h ?? 5), z: p.z, yaw: Math.atan2(-p.tx, -p.tz), pitch: c.pitch ?? -0.05, fov: c.fov }; }
     debugCam = c;
     if (!c && race) applyCameraMode(true);
   },

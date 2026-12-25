@@ -6,6 +6,7 @@ import { buildPod, animatePod, ENGINE_Z, COCKPIT_Z } from './podModel.js';
 import { clamp, lerp, damp, wrapAngle } from './util.js';
 import { rivalLine } from './career/duel.js';
 import { spring, springTo, springReset } from './feel/curves.js';
+import { placeSpatial, spatialPlayer, spatialAI, spatialAutopilot } from './spatial/drive.js';
 
 const HOVER = 1.7;
 // Suspension antigravité : pulsation et amortissement du coussin (un seul rebond), garde au sol minimale.
@@ -17,6 +18,7 @@ const SLIP = 0.14, SLIP_BRAKE = 0.25;
 const DRAFT_SPEED = 0.025, DRAFT_ACCEL = 0.08;
 // Fenêtre (s) après la lèvre d'un tremplin pendant laquelle un saut un peu trop lent est encore rattrapé.
 const COYOTE = 0.25, COYOTE_VY = 4;
+const X_AXIS = new THREE.Vector3(1, 0, 0), _tilt = new THREE.Quaternion();
 export const FRONT_R = 2.7;
 export const REAR_R = 1.3;
 
@@ -88,8 +90,8 @@ export class Racer {
     };
   }
 
-  forward(out = new THREE.Vector3()) { return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
-  right(out = new THREE.Vector3()) { return out.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); }
+  forward(out = new THREE.Vector3()) { return this.fwd ? out.copy(this.fwd) : out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
+  right(out = new THREE.Vector3()) { return this.rgt ? out.copy(this.rgt) : out.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); }
 
   // centres des deux cercles de collision (avant : réacteurs, arrière : cockpit)
   collisionCircles() {
@@ -107,7 +109,8 @@ export class Racer {
     this.pitchS.v -= k * 0.7;
   }
 
-  placeOnTrack(track, s, lat) {
+  placeOnTrack(track, s, lat, speed = 0) {
+    if (track.spatial) { placeSpatial(this, track, s, lat, speed); return; }
     const p = track.sample(s, lat);
     this.pos.set(p.x, p.y + HOVER, p.z);
     this.yaw = Math.atan2(-p.tx, -p.tz);
@@ -131,6 +134,29 @@ export class Racer {
 
   // ------------------------------------------------------------------ joueur : physique libre
   updatePlayerPhysics(dt, input, track, ctx) {
+    if (track.spatial) { spatialPlayer(this, dt, input, track, ctx); return; }
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+    const d = this.drive(dt, input, this.vel.x * fx + this.vel.z * fz, this.vel.x * rx + this.vel.z * rz, track.curv[this.hint]);
+    const vF = d.vF, vR = d.vR, yawRate = d.yawRate;
+    this.yaw += d.turn;
+    const nfx = -Math.sin(this.yaw), nfz = -Math.cos(this.yaw);
+    const nrx = Math.cos(this.yaw), nrz = -Math.sin(this.yaw);
+    this.vel.set(nfx * vF + nrx * vR, 0, nfz * vF + nrz * vR);
+    this.pos.x += this.vel.x * dt;
+    this.pos.z += this.vel.z * dt;
+    this.speed = vF;
+
+    this.resolveTrack(dt, track, ctx);
+
+    // inclinaison dans les virages (ressort : léger dépassement en sortie de courbe)
+    this.bank = clamp(springTo(this.bankS, clamp(-yawRate * 0.42 - vR * 0.004, -0.6, 0.6), 8.5, 0.72, dt), -0.75, 0.75);
+  }
+
+  // Forces du glisseur dans son propre repère, pendant dt : poussée, frein, direction, glisse et adhérence latérale.
+  // vF, vR : vitesses vers l'avant et vers la droite ; curv : courbure de la piste (suivie en vol) ; push : gain de vitesse de pointe.
+  // Renvoie { vF, vR, turn (rotation du nez), yawRate }.
+  drive(dt, input, vF, vR, curv, push = 1) {
     const f = this.damage.factors();
     const ph = this.phys;
     const repairing = input.repair;
@@ -142,13 +168,8 @@ export class Racer {
     this.leverR = input.leverR ?? throttle;
 
     const offF = this.offTrack ? 0.72 : 1;
-    const vmax = ph.maxSpeed * f.topSpeed * (this.boost ? 1.13 : 1) * offF * (1 + DRAFT_SPEED * this.draft);
+    const vmax = ph.maxSpeed * f.topSpeed * (this.boost ? 1.13 : 1) * offF * (1 + DRAFT_SPEED * this.draft) * push;
     const acc = ph.accel * f.thrust * (this.boost ? 1.3 : 1) * (1 + DRAFT_ACCEL * this.draft);
-
-    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
-    let vF = this.vel.x * fx + this.vel.z * fz;
-    let vR = this.vel.x * rx + this.vel.z * rz;
 
     let a = 0;
     if (throttle > 0 && vF >= -1) a += acc * throttle * Math.max(0, 1 - (vF / vmax) * (vF / vmax));
@@ -170,12 +191,12 @@ export class Racer {
     if (this.airborne) {
       yawRate *= 0.35; // peu de contrôle en l'air...
       // ...mais les répulseurs « accrochent » la piste : le pod suit sa courbure pendant le vol
-      yawRate -= track.curv[this.hint] * vF;
+      yawRate -= curv * vF;
     }
     if (input.brake > 0.1 && sp > 30) yawRate *= 1 + 0.35 * input.brake; // freinage aérodynamique
     if (vF < 0) yawRate = -yawRate;
     this.spin *= Math.exp(-5 * dt);
-    this.yaw += (this.spin - yawRate) * dt;
+    const turn = (this.spin - yawRate) * dt;
     this.steer = damp(this.steer, input.steer, 14, dt);
 
     // glisse : le nez tourne tout de suite, la trajectoire le rejoint avec l'adhérence
@@ -190,18 +211,9 @@ export class Racer {
     // adhérence latérale (dérapage contrôlé)
     const grip = ph.grip * (this.offTrack ? 0.6 : 1) * (0.6 + 0.4 * f.steer);
     vR *= Math.exp(-grip * dt);
-
-    const nfx = -Math.sin(this.yaw), nfz = -Math.cos(this.yaw);
-    const nrx = Math.cos(this.yaw), nrz = -Math.sin(this.yaw);
-    this.vel.set(nfx * vF + nrx * vR, 0, nfz * vF + nrz * vR);
-    this.pos.x += this.vel.x * dt;
-    this.pos.z += this.vel.z * dt;
-    this.speed = vF;
-
-    this.resolveTrack(dt, track, ctx);
-
-    // inclinaison dans les virages (ressort : léger dépassement en sortie de courbe)
-    this.bank = clamp(springTo(this.bankS, clamp(-yawRate * 0.42 - vR * 0.004, -0.6, 0.6), 8.5, 0.72, dt), -0.75, 0.75);
+    const o = this._drive || (this._drive = {});
+    o.vF = vF; o.vR = vR; o.turn = turn; o.yawRate = yawRate;
+    return o;
   }
 
   // Projection sur la piste, hauteur, murs du canyon, limites du désert.
@@ -381,9 +393,13 @@ export class Racer {
     }
     const here = track.sample(s, 0, this._plan || (this._plan = {}));
     const e = here.width / 2;
-    const lim = e - FRONT_R - 0.8;
+    const wrap = track.spatial ? track.wrapAt(here.index) : 0; // tube : lat se répète, il n'y a pas de bord
+    const lim = wrap ? 1e4 : e - FRONT_R - 0.8;
+    const near = (l) => (wrap ? lat + track.wrapLat(l - lat, wrap) : l);
     const kAhead = track.curvAt(s + 60);
     let target = -Math.sign(kAhead) * clamp(Math.abs(kAhead) * 260, 0, 1) * (e - 6) + ai.offset + (ai.mistake || 0);
+    // dans un tube, chacun sa paroi : la trajectoire serpente lentement autour de l'axe
+    if (wrap) target = near((ai.offset * 0.11 + 0.16 * Math.sin(s / 330 + ai.offset)) * wrap);
 
     // autres concurrents : dépasser par le côté le plus libre, sinon ne pas leur rentrer dedans
     if (race) {
@@ -393,7 +409,7 @@ export class Racer {
         if (ds > L / 2) ds -= L;
         if (ds < -L / 2) ds += L;
         if (ds <= 0 || ds > 130) continue;
-        const olat = o.lateral;
+        const olat = near(o.lateral);
         if (ds < 50 && Math.abs(olat - target) < 6.5) {
           const pl = olat - 7.5, pr = olat + 7.5;
           const okL = pl > -lim, okR = pr < lim;
@@ -425,6 +441,11 @@ export class Racer {
       for (const d of dz) this.addObs(d.lat, d.ds, d.clear);
       dz.length = 0;
     }
+    if (track.movers) {
+      const dz = track.movers.dangerAhead(s, Math.max(30, this.speed), this._dz || (this._dz = []));
+      for (const d of dz) this.addObs(near(d.lat), d.ds, d.clear);
+      dz.length = 0;
+    }
     if (obsIn.length) {
       // on ne combine que les obstacles proches les uns des autres (les suivants seront traités ensuite)
       obsIn.sort((a, b) => a.ds - b.ds);
@@ -439,7 +460,7 @@ export class Racer {
           if (cost < bc) { bc = cost; best = c; }
         };
         for (const o of obsIn) { tryC(o.lat - o.clear); tryC(o.lat + o.clear); }
-        tryC(-lim); tryC(lim); tryC(0);
+        if (wrap) tryC(lat); else { tryC(-lim); tryC(lim); tryC(0); }
         if (best === null) {
           // aucune ligne totalement libre : on évite au moins l'obstacle le plus proche
           const o = obsIn[0];
@@ -465,6 +486,7 @@ export class Racer {
 
   // Pilote automatique (après l'arrivée, et pour les tests) : vise un point de la trajectoire planifiée.
   autopilotInput(track, cruise = 70, race = null) {
+    if (track.spatial) return spatialAutopilot(this, track, cruise, race);
     const q = this._q || track.query(this.pos.x, this.pos.z, this.hint);
     const sp = Math.abs(this.speed);
     const plan = this.planLine(track, race, q.s, q.lateral, 1, false);
@@ -486,38 +508,10 @@ export class Racer {
 
   // ------------------------------------------------------------------ IA : pilotage dans le repère piste
   updateAI(dt, track, race) {
-    const ai = this.ai;
-    const ph = this.phys;
-    const f = this.damage.factors();
-    const diff = race.difficulty;
-    const L = track.length;
-    const s = track.wrapS(this.distance);
-
-    // réparation : l'IA répare quand un système est mal en point
-    const dmg = this.damage;
-    if (ai.repairTimer <= 0 && (dmg.fire.engineL || dmg.fire.engineR || dmg.jam !== 0 || dmg.health.engineL < 50 || dmg.health.engineR < 50 || dmg.health.steering < 45)) {
-      ai.repairTimer = 1.5 + Math.random() * 3;
-    }
-    const repairing = ai.repairTimer > 0;
-    if (repairing) ai.repairTimer -= dt;
-    dmg.update(dt, repairing, true, false);
-
-    // erreurs de pilotage occasionnelles
-    ai.mistakeTimer -= dt;
-    const skill = this.aiSkill * diff.ai;
-    if (ai.mistakeTimer <= 0) {
-      ai.mistake = (Math.random() - 0.5) * 12 * (1.15 - skill * 0.6);
-      ai.mistakeTimer = 4 + Math.random() * 8;
-      ai.mistakeEnd = race.time + 0.9;
-    }
-    if (race.time > (ai.mistakeEnd || 0)) ai.mistake = 0;
-
-    // élastique léger pour garder la course serrée
-    const gap = this.distance - race.player.distance;
-    const rubber = 1 - clamp(gap / 1500, -1, 1) * 0.06 * diff.rubber / 0.35;
-    const plan = this.planLine(track, race, s, ai.lat, skill * rubber, repairing);
+    if (track.spatial) { spatialAI(this, dt, track, race); return; }
+    const ai = this.ai, ph = this.phys, dmg = this.damage, L = track.length;
+    const { plan, acc } = this.aiCommon(dt, track, race);
     const vt = plan.vt, vmax = plan.vmax, brake = plan.brake, here = plan.here, lim = plan.lim;
-    const acc = ph.accel * f.thrust * skill * (1 + DRAFT_ACCEL * this.draft);
     if (this.speed < vt) this.speed += acc * Math.max(0.15, 1 - (this.speed / vmax) ** 2) * dt;
     else this.speed = Math.max(vt, this.speed - brake * dt);
     if (this.speed > vmax) this.speed = damp(this.speed, vmax, 1.5, dt);
@@ -596,6 +590,42 @@ export class Racer {
     this.hitCooldown -= dt;
   }
 
+  // Décisions communes : réparations, erreurs de pilotage, trajectoire et vitesse visées.
+  aiCommon(dt, track, race) {
+    const ai = this.ai;
+    const ph = this.phys;
+    const f = this.damage.factors();
+    const diff = race.difficulty;
+    const s = track.wrapS(this.distance);
+
+    // réparation : l'IA répare quand un système est mal en point
+    const dmg = this.damage;
+    if (ai.repairTimer <= 0 && (dmg.fire.engineL || dmg.fire.engineR || dmg.jam !== 0 || dmg.health.engineL < 50 || dmg.health.engineR < 50 || dmg.health.steering < 45)) {
+      ai.repairTimer = 1.5 + Math.random() * 3;
+    }
+    const repairing = ai.repairTimer > 0;
+    if (repairing) ai.repairTimer -= dt;
+    dmg.update(dt, repairing, true, false);
+
+    // erreurs de pilotage occasionnelles
+    ai.mistakeTimer -= dt;
+    const skill = this.aiSkill * diff.ai;
+    if (ai.mistakeTimer <= 0) {
+      ai.mistake = (Math.random() - 0.5) * 12 * (1.15 - skill * 0.6);
+      ai.mistakeTimer = 4 + Math.random() * 8;
+      ai.mistakeEnd = race.time + 0.9;
+    }
+    if (race.time > (ai.mistakeEnd || 0)) ai.mistake = 0;
+
+    // élastique léger pour garder la course serrée
+    const gap = this.distance - race.player.distance;
+    const rubber = 1 - clamp(gap / 1500, -1, 1) * 0.06 * diff.rubber / 0.35;
+    const plan = this.planLine(track, race, s, ai.lat, skill * rubber, repairing);
+    const o = this._ai || (this._ai = {});
+    o.plan = plan; o.acc = ph.accel * f.thrust * skill * (1 + DRAFT_ACCEL * this.draft);
+    return o;
+  }
+
   // ------------------------------------------------------------------ visuel
   // Attitude de la caisse : elle épouse la pente, se cabre à l'accélération, plonge au freinage, et les
   // réacteurs, tirés par des câbles, suivent la nacelle avec un temps de retard puis dépassent.
@@ -626,10 +656,11 @@ export class Racer {
     this.updateAttitude(dt);
     m.root.visible = !this.destroyed;
     m.root.position.copy(this.pos);
-    m.root.position.y += this.heaveS.x;
+    if (this.up) m.root.position.addScaledVector(this.up, this.heaveS.x); else m.root.position.y += this.heaveS.x;
     const pitch = this.pitchS.x;
     const kp = opts.vr ? 0 : opts.levelCockpit ? 0.6 : 1;
-    m.root.rotation.set(pitch * kp, this.yaw, 0, 'YXZ');
+    if (this.quat) m.root.quaternion.copy(this.quat).multiply(_tilt.setFromAxisAngle(X_AXIS, pitch * kp));
+    else m.root.rotation.set(pitch * kp, this.yaw, 0, 'YXZ');
     // la part de tangage que la nacelle ne prend pas revient aux réacteurs
     m.enginePair.rotation.x = this.lagPitch.x + pitch * (1 - kp);
     m.enginePair.rotation.y = this.lagYaw.x;
